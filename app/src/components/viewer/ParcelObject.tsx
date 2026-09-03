@@ -1,0 +1,136 @@
+import { useMemo, useRef } from 'react'
+import { Edges } from '@react-three/drei'
+import { useFrame } from '@react-three/fiber'
+import type { Group } from 'three'
+import type { MockParcel } from '../../data/mockDb'
+import { CATEGORY_COLOR } from '../../lib/legend'
+
+interface Props {
+  parcel: MockParcel
+  selected: boolean
+  hovered: boolean
+  dimmed: boolean
+  floorRange: [number, number] | null
+  accent: string
+  onSelect: (ulpin: string) => void
+  onHover: (ulpin: string | null) => void
+}
+
+/** Glass massing: translucent floor volumes with an emissive plate at every level. */
+export default function ParcelObject({
+  parcel,
+  selected,
+  hovered,
+  dimmed,
+  floorRange,
+  accent,
+  onSelect,
+  onHover,
+}: Props) {
+  const { footprint: f, building, category } = parcel
+  const color = CATEGORY_COLOR[category]
+  const group = useRef<Group>(null)
+
+  const floors = useMemo(
+    () => (building ? Array.from({ length: building.floors }, (_, i) => i) : []),
+    [building],
+  )
+
+  useFrame(() => {
+    const g = group.current
+    if (!g) return
+    const target = hovered && !selected ? 0.6 : 0
+    g.position.y += (target - g.position.y) * 0.15
+  })
+
+  const baseOpacity = dimmed ? 0.16 : 1
+  const slabColor = category === 'green' ? '#2f9e58' : category === 'infra' ? '#475569' : color
+  const slabOpacity = baseOpacity * (building ? 0.42 : 0.85)
+
+  return (
+    <group
+      ref={group}
+      position={[f.x, 0, f.z]}
+      rotation={[0, f.rotation ?? 0, 0]}
+      onClick={(e) => {
+        e.stopPropagation()
+        onSelect(parcel.ulpin)
+      }}
+      onPointerOver={(e) => {
+        e.stopPropagation()
+        onHover(parcel.ulpin)
+      }}
+      onPointerOut={(e) => {
+        e.stopPropagation()
+        onHover(null)
+      }}
+    >
+      {/* footprint slab */}
+      <mesh position={[0, 0.06, 0]} receiveShadow renderOrder={0}>
+        <boxGeometry args={[f.width, 0.12, f.depth]} />
+        <meshStandardMaterial
+          color={slabColor}
+          transparent
+          opacity={slabOpacity}
+          roughness={0.9}
+          metalness={0}
+        />
+        {(selected || hovered) && (
+          <Edges scale={1.001} threshold={15} color={selected ? accent : '#94a3b8'} />
+        )}
+      </mesh>
+
+      {/* building floors — glass volumes + plate bands */}
+      {building &&
+        floors.map((i) => {
+          const floorNum = building.baseFloor + i
+          const inRange = !floorRange || (floorNum >= floorRange[0] && floorNum <= floorRange[1])
+          const muted = dimmed || (floorRange !== null && !inRange)
+          const active = selected && floorRange !== null && inRange
+          const h = building.floorHeight * 0.88
+          const y = 0.12 + i * building.floorHeight + h / 2
+          const w = f.width * 0.94
+          const d = f.depth * 0.94
+
+          return (
+            <group key={i} position={[0, y, 0]}>
+              <mesh castShadow={!muted} renderOrder={1 + i}>
+                <boxGeometry args={[w, h, d]} />
+                <meshStandardMaterial
+                  color={color}
+                  transparent
+                  depthWrite={false}
+                  opacity={muted ? 0.12 : active ? 0.6 : 0.5}
+                  emissive={active ? accent : '#000000'}
+                  emissiveIntensity={active ? 0.28 : 0}
+                  roughness={0.15}
+                />
+                <Edges threshold={15}>
+                  <lineBasicMaterial color={accent} transparent opacity={muted ? 0.12 : 0.5} />
+                </Edges>
+              </mesh>
+              {/* emissive floor-plate band */}
+              <mesh position={[0, -h / 2, 0]} renderOrder={1 + i}>
+                <boxGeometry args={[w * 1.015, 0.05, d * 1.015]} />
+                <meshBasicMaterial
+                  color={accent}
+                  transparent
+                  opacity={muted ? 0.15 : active ? 1 : 0.55}
+                />
+              </mesh>
+            </group>
+          )
+        })}
+
+      {/* selection ground ring */}
+      {selected && (
+        <mesh position={[0, 0.02, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+          <ringGeometry
+            args={[Math.max(f.width, f.depth) * 0.72, Math.max(f.width, f.depth) * 0.8, 48]}
+          />
+          <meshBasicMaterial color={accent} transparent opacity={0.9} />
+        </mesh>
+      )}
+    </group>
+  )
+}

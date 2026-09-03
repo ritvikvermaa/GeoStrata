@@ -1,0 +1,95 @@
+@import url('https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600&family=Fira+Sans:wght@300;400;500;600;700&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ------------------------------------------------------------------ *
+ * Design tokens — DESIGN_SYSTEM.md + ui-ux-pro-max "Swiss / Minimal"
+ * Light theme only. Channels are space-separated RGB so Tailwind can
+ * apply <alpha-value>.
+ * ------------------------------------------------------------------ */
+:root {
+  color-scheme: light;
+
+  --c-primary: 15 23 42; /* slate-900 */
+  --c-primary-fg: 255 255 255;
+  --c-accent: 37 99 235; /* blue-600 */
+  --c-accent-fg: 255 255 255;
+
+  --c-bg: 248 250 252; /* slate-50 */
+  --c-surface: 255 255 255;
+  --c-surface-2: 241 245 249; /* slate-100 */
+  --c-fg: 15 23 42;
+  --c-muted: 100 116 139; /* slate-500 */
+  --c-border: 226 232 240; /* slate-200 */
+
+  --c-success: 16 185 129;
+  --c-warning: 234 179 8;
+  --c-danger: 239 68 68;
+
+  /* 3D scene */
+  --scene-bg: #eef2f7;
+  --scene-fog: #e2e8f0;
+  --scene-ground: #dbe2ea;
+  --scene-grid: #c2cdd9;
+  --scene-accent: #2563eb;
+  --scene-road: #9ea8b4;
+  --scene-path: #d8cdb8;
+}
+
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: rgb(var(--c-bg));
+  color: rgb(var(--c-fg));
+  font-family: 'Fira Sans', system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Respect reduced motion globally */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@layer components {
+  .panel {
+    @apply rounded-md border border-border bg-surface shadow-panel;
+  }
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-sm border border-transparent
+      px-3 py-2 text-sm font-medium transition-colors duration-200
+      focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent
+      focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:opacity-50;
+  }
+  .btn-primary {
+    @apply btn bg-accent text-accent-fg hover:brightness-110;
+  }
+  .btn-ghost {
+    @apply btn border-border bg-surface text-fg hover:bg-surface-2;
+  }
+  .field {
+    @apply w-full rounded-sm border border-border bg-surface px-3 py-2 text-sm text-fg
+      placeholder:text-muted focus-visible:outline-none focus-visible:ring-2
+      focus-visible:ring-accent;
+  }
+  .chip {
+    @apply inline-flex items-center gap-1 rounded-full border border-border bg-surface-2
+      px-2.5 py-0.5 text-xs font-medium text-fg;
+  }
+  .kbd {
+    @apply rounded border border-border bg-surface-2 px-1.5 py-0.5 font-mono text-[11px] text-muted;
+  }
+}

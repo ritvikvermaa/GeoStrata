@@ -1,0 +1,258 @@
+import { Suspense, useEffect, useMemo, useState } from 'react'
+import { Canvas, useThree } from '@react-three/fiber'
+import { Grid, OrbitControls } from '@react-three/drei'
+import { MOUSE, Spherical, TOUCH, Vector3 } from 'three'
+import { useDashboard } from '../../lib/dashboardStore'
+import { CATEGORY_COLOR } from '../../lib/legend'
+import { CATEGORY_LABELS, METRO_ULPIN, ROAD_NETWORK_ULPIN } from '../../data/mockDb'
+import { readSceneColors, type SceneColors } from './sceneColors'
+import ParcelObject from './ParcelObject'
+import Ground from './Ground'
+import CityGround from './CityGround'
+import MetroLine from './MetroLine'
+import CameraRig from './CameraRig'
+import { IconTarget, IconLayers } from '../../lib/icons'
+
+type OrbitLike = {
+  target: Vector3
+  update: () => void
+  minPolarAngle: number
+  maxPolarAngle: number
+} | null
+
+/**
+ * Trackpad gesture mapping:
+ *  - click + drag        → pan   (OrbitControls, LEFT mouse = PAN)
+ *  - two-finger swipe     → orbit (wheel without ctrlKey, handled here)
+ *  - pinch                → zoom  (wheel with ctrlKey, left to OrbitControls dolly)
+ */
+function TrackpadControls() {
+  const camera = useThree((s) => s.camera)
+  const gl = useThree((s) => s.gl)
+  const controls = useThree((s) => s.controls) as OrbitLike
+
+  useEffect(() => {
+    if (!controls) return
+    const el = gl.domElement
+    const offset = new Vector3()
+    const spherical = new Spherical()
+
+    const onWheel = (e: WheelEvent) => {
+      // pinch gesture → let OrbitControls handle the dolly (zoom)
+      if (e.ctrlKey) return
+
+      // plain two-finger swipe → orbit around the current target
+      e.preventDefault()
+      e.stopImmediatePropagation()
+
+      offset.copy(camera.position).sub(controls.target)
+      spherical.setFromVector3(offset)
+      spherical.theta += e.deltaX * 0.0025
+      spherical.phi += e.deltaY * 0.0025
+      const EPS = 0.0001
+      spherical.phi = Math.max(
+        controls.minPolarAngle + EPS,
+        Math.min(controls.maxPolarAngle - EPS, spherical.phi),
+      )
+      spherical.makeSafe()
+      offset.setFromSpherical(spherical)
+      camera.position.copy(controls.target).add(offset)
+      camera.lookAt(controls.target)
+      controls.update()
+    }
+
+    el.addEventListener('wheel', onWheel, { passive: false, capture: true })
+    return () => el.removeEventListener('wheel', onWheel, { capture: true } as EventListenerOptions)
+  }, [camera, gl, controls])
+
+  return null
+}
+
+function Scene({ colors }: { colors: SceneColors }) {
+  const {
+    parcels,
+    selectedUlpin,
+    selectedParcel,
+    hoveredUlpin,
+    floorRange,
+    focusNonce,
+    select,
+    setHovered,
+    isParcelVisible,
+  } = useDashboard()
+
+  const roadNetwork = parcels.find((p) => p.ulpin === ROAD_NETWORK_ULPIN) ?? null
+  const metro = parcels.find((p) => p.ulpin === METRO_ULPIN) ?? null
+
+  return (
+    <>
+      <color attach="background" args={[colors.bg]} />
+      <hemisphereLight intensity={0.9} color="#ffffff" groundColor={colors.ground} />
+      <directionalLight
+        position={[60, 90, 40]}
+        intensity={1.1}
+        castShadow
+        shadow-mapSize={[2048, 2048]}
+        shadow-camera-left={-120}
+        shadow-camera-right={120}
+        shadow-camera-top={120}
+        shadow-camera-bottom={-120}
+      />
+
+      {/* ground — click to deselect; cut open where the metro runs in a cutting */}
+      <Ground color={colors.ground} onDeselect={() => select(null)} />
+      <Grid
+        position={[0, 0.01, 0]}
+        args={[400, 400]}
+        cellSize={4}
+        cellThickness={0.6}
+        cellColor={colors.grid}
+        sectionSize={20}
+        sectionThickness={1}
+        sectionColor={colors.grid}
+        fadeDistance={260}
+        fadeStrength={1.5}
+        infiniteGrid
+      />
+      {roadNetwork && isParcelVisible(roadNetwork) && (
+        <CityGround
+          road={colors.road}
+          accent={colors.accent}
+          selected={selectedUlpin === ROAD_NETWORK_ULPIN}
+          dimmed={selectedUlpin !== null && selectedUlpin !== ROAD_NETWORK_ULPIN}
+          onSelect={() => select(ROAD_NETWORK_ULPIN)}
+          onHover={(h) => setHovered(h ? ROAD_NETWORK_ULPIN : null)}
+        />
+      )}
+
+      {metro && isParcelVisible(metro) && (
+        <MetroLine
+          accent={colors.accent}
+          selected={selectedUlpin === METRO_ULPIN}
+          onSelect={() => select(METRO_ULPIN)}
+          onHover={(h) => setHovered(h ? METRO_ULPIN : null)}
+        />
+      )}
+
+      {parcels.map((p) => {
+        if (p.ulpin === ROAD_NETWORK_ULPIN || p.ulpin === METRO_ULPIN) return null
+        const visible = isParcelVisible(p)
+        const isSelected = p.ulpin === selectedUlpin
+        const dimmed = !visible || (selectedUlpin !== null && !isSelected)
+        return (
+          <ParcelObject
+            key={p.ulpin}
+            parcel={p}
+            selected={isSelected}
+            hovered={p.ulpin === hoveredUlpin}
+            dimmed={dimmed}
+            floorRange={isSelected ? floorRange : null}
+            accent={colors.accent}
+            onSelect={select}
+            onHover={setHovered}
+          />
+        )
+      })}
+
+      <CameraRig parcel={selectedParcel} focusNonce={focusNonce} />
+      <TrackpadControls />
+      <OrbitControls
+        makeDefault
+        enableDamping
+        dampingFactor={0.12}
+        enablePan
+        screenSpacePanning={false}
+        panSpeed={1.1}
+        keyEvents
+        keyPanSpeed={24}
+        minDistance={12}
+        maxDistance={260}
+        maxPolarAngle={Math.PI / 2.05}
+        target={[0, 4, 0]}
+        mouseButtons={{
+          LEFT: MOUSE.PAN,
+          MIDDLE: MOUSE.DOLLY,
+          RIGHT: MOUSE.ROTATE,
+        }}
+        touches={{
+          ONE: TOUCH.PAN,
+          TWO: TOUCH.DOLLY_ROTATE,
+        }}
+      />
+    </>
+  )
+}
+
+export default function ViewerPanel() {
+  const { parcels, hoveredUlpin, focusSelected } = useDashboard()
+  const [colors] = useState<SceneColors>(() => readSceneColors())
+  const [legendOpen, setLegendOpen] = useState(true)
+
+  const hovered = useMemo(
+    () => parcels.find((p) => p.ulpin === hoveredUlpin) ?? null,
+    [parcels, hoveredUlpin],
+  )
+
+  const usedCategories = useMemo(
+    () => Array.from(new Set(parcels.map((p) => p.category))),
+    [parcels],
+  )
+
+  return (
+    <div className="relative h-full w-full overflow-hidden bg-[var(--scene-bg)]">
+      <Canvas
+        shadows
+        dpr={[1, 2]}
+        camera={{ position: [70, 70, 90], fov: 45, near: 0.1, far: 2000 }}
+      >
+        <Suspense fallback={null}>
+          <Scene colors={colors} />
+        </Suspense>
+      </Canvas>
+
+      {/* hover tooltip */}
+      {hovered && (
+        <div className="pointer-events-none absolute left-1/2 top-4 -translate-x-1/2 rounded-md border border-border bg-surface/95 px-3 py-1.5 text-xs shadow-panel backdrop-blur">
+          <span className="font-mono text-muted">{hovered.ulpin}</span>
+          <span className="mx-2 text-border">·</span>
+          <span className="font-medium">{hovered.display_name}</span>
+        </div>
+      )}
+
+      {/* focus button */}
+      <button
+        type="button"
+        onClick={focusSelected}
+        className="btn-ghost absolute bottom-4 right-4 shadow-panel"
+        title="Recentre the camera (on the selection, or the whole site)"
+      >
+        <IconTarget />
+        <span className="hidden sm:inline">Recentre</span>
+      </button>
+
+      {/* legend */}
+      <div className="absolute bottom-4 left-4 max-w-[240px] rounded-md border border-border bg-surface/95 text-xs shadow-panel backdrop-blur">
+        <button
+          type="button"
+          onClick={() => setLegendOpen((v) => !v)}
+          className="flex w-full items-center gap-2 px-3 py-2 font-medium"
+          aria-expanded={legendOpen}
+        >
+          <IconLayers />
+          Legend
+          <span className="ml-auto text-muted">{legendOpen ? '–' : '+'}</span>
+        </button>
+        {legendOpen && (
+          <ul className="border-t border-border px-3 py-2">
+            {usedCategories.map((c) => (
+              <li key={c} className="flex items-center gap-2 py-0.5">
+                <span className="h-3 w-3 rounded-sm" style={{ background: CATEGORY_COLOR[c] }} />
+                {CATEGORY_LABELS[c]}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </div>
+  )
+}
