@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useDashboard } from '../lib/dashboardStore'
 import { useBuildingUnits, useParcel } from '../lib/hooks'
 import { LOCATOR_LABELS } from '../data/mockDb'
+import { computeFloorLayout, divideRect, mergeRects, unitsByFloor } from '../lib/flats'
 import { UNIT_TYPE_COLOR, UNIT_TYPE_LABEL } from '../lib/legend'
 import { downloadParcelReport } from '../lib/report'
 import type { Unit } from '../types'
@@ -69,54 +70,147 @@ function Skeleton() {
   )
 }
 
-function UnitsList({ units, onFilterFloor }: { units: Unit[]; onFilterFloor: (f: number) => void }) {
-  const byFloor = useMemo(() => {
-    const m = new Map<number, Unit[]>()
-    for (const u of units) {
-      if (!m.has(u.floor)) m.set(u.floor, [])
-      m.get(u.floor)!.push(u)
-    }
-    return Array.from(m.entries()).sort((a, b) => b[0] - a[0])
-  }, [units])
+/** Per-floor flat list with merge / divide / isolate controls. */
+function FloorFlatsList({ buildingId, units }: { buildingId: string; units: Unit[] }) {
+  const {
+    floorRange,
+    setFloorRange,
+    selectedFlat,
+    selectFlat,
+    focusSelected,
+    flatOverrides,
+    setFloorRects,
+    resetFloorFlats,
+  } = useDashboard()
+
+  const floors = useMemo(() => {
+    const overrides = flatOverrides[buildingId] ?? {}
+    return Array.from(unitsByFloor(units).entries())
+      .sort((a, b) => b[0] - a[0])
+      .map(([floor, floorUnits]) => computeFloorLayout(floor, floorUnits, overrides[floor]))
+  }, [units, flatOverrides, buildingId])
+
+  const totalFlats = floors.reduce((n, l) => n + l.flats.length, 0)
+  const isFloorIsolated = (f: number) =>
+    floorRange != null && floorRange[0] === f && floorRange[1] === f
 
   return (
-    <div className="space-y-3">
-      {byFloor.map(([floor, list]) => (
-        <div key={floor}>
-          <div className="mb-1 flex items-center justify-between">
+    <div className="space-y-4">
+      <p className="text-xs text-muted">
+        {totalFlats} flats across {floors.length} floors. Merge or divide flats to renumber a
+        floor — changes are saved in this browser.
+      </p>
+
+      {floors.map((layout) => (
+        <div key={layout.floor}>
+          <div className="mb-1.5 flex items-center justify-between gap-2">
             <span className="text-xs font-semibold uppercase tracking-wide text-muted">
-              Floor {floor}
+              Floor {layout.floor}
+              <span className="ml-1.5 lowercase text-muted/70">
+                · {layout.flats.length} {layout.flats.length === 1 ? 'flat' : 'flats'}
+              </span>
             </span>
-            <button
-              type="button"
-              onClick={() => onFilterFloor(floor)}
-              className="text-xs font-medium text-accent hover:underline"
-            >
-              Isolate in 3D
-            </button>
+            <div className="flex shrink-0 items-center gap-2">
+              {layout.customised && (
+                <button
+                  type="button"
+                  onClick={() => resetFloorFlats(buildingId, layout.floor)}
+                  className="text-xs font-medium text-muted hover:text-fg hover:underline"
+                >
+                  Reset
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() =>
+                  setFloorRange(
+                    isFloorIsolated(layout.floor) ? null : [layout.floor, layout.floor],
+                  )
+                }
+                className="text-xs font-medium text-accent hover:underline"
+              >
+                {isFloorIsolated(layout.floor) ? 'Show all' : 'Isolate floor'}
+              </button>
+            </div>
           </div>
+
           <ul className="divide-y divide-border overflow-hidden rounded-sm border border-border">
-            {list.map((u) => (
-              <li key={u.unit_id} className="flex items-center gap-3 px-3 py-2 text-sm">
-                <span
-                  className="h-2.5 w-2.5 shrink-0 rounded-full"
-                  style={{ background: UNIT_TYPE_COLOR[u.type] }}
-                  title={UNIT_TYPE_LABEL[u.type]}
-                />
-                <span className="font-mono text-xs">{u.label}</span>
-                <span className="text-muted">{UNIT_TYPE_LABEL[u.type]}</span>
-                <span className="ml-auto flex items-center gap-2 text-xs text-muted">
-                  {u.area_sqm ? `${u.area_sqm} m²` : null}
-                  <span
-                    className={`chip py-0 text-[10px] ${
-                      u.status === 'vacant' ? 'text-warning' : 'text-success'
-                    }`}
-                  >
-                    {u.status}
-                  </span>
-                </span>
-              </li>
-            ))}
+            {layout.flats.map((flat) => {
+              const isThis =
+                selectedFlat?.buildingId === buildingId &&
+                selectedFlat.floor === layout.floor &&
+                selectedFlat.index === flat.index
+              return (
+                <li key={flat.index} className={`px-3 py-2 text-sm ${isThis ? 'bg-accent/10' : ''}`}>
+                  <div className="flex items-center gap-2.5">
+                    <span
+                      className="h-2.5 w-2.5 shrink-0 rounded-full"
+                      style={{ background: UNIT_TYPE_COLOR[flat.type] }}
+                      title={UNIT_TYPE_LABEL[flat.type]}
+                    />
+                    <span className="font-mono text-xs">{flat.label}</span>
+                    <span className="text-muted">{UNIT_TYPE_LABEL[flat.type]}</span>
+                    {flat.merged && (
+                      <span className="chip py-0 text-[10px] text-muted">{flat.span} units</span>
+                    )}
+                    <span className="ml-auto flex shrink-0 items-center gap-2 text-xs text-muted">
+                      {flat.area_sqm ? `${flat.area_sqm} m²` : null}
+                      <span
+                        className={`chip py-0 text-[10px] ${
+                          flat.status === 'vacant' ? 'text-warning' : 'text-success'
+                        }`}
+                      >
+                        {flat.status}
+                      </span>
+                    </span>
+                  </div>
+
+                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        selectFlat(isThis ? null : { buildingId, floor: layout.floor, index: flat.index })
+                        focusSelected()
+                      }}
+                      className={`rounded-sm border px-2 py-0.5 text-xs font-medium ${
+                        isThis
+                          ? 'border-accent bg-accent text-accent-fg'
+                          : 'border-border hover:bg-surface-2'
+                      }`}
+                    >
+                      {isThis ? 'Isolated in 3D' : 'Isolate in 3D'}
+                    </button>
+                    {flat.mergeableWith.map((partner) => (
+                      <button
+                        key={partner.index}
+                        type="button"
+                        onClick={() =>
+                          setFloorRects(
+                            buildingId,
+                            layout.floor,
+                            mergeRects(layout.rects, flat.index, partner.index),
+                          )
+                        }
+                        className="rounded-sm border border-border px-2 py-0.5 text-xs font-medium hover:bg-surface-2"
+                      >
+                        Merge with {partner.label}
+                      </button>
+                    ))}
+                    {flat.span > 1 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setFloorRects(buildingId, layout.floor, divideRect(layout.rects, flat.index))
+                        }
+                        className="rounded-sm border border-border px-2 py-0.5 text-xs font-medium hover:bg-surface-2"
+                      >
+                        Divide
+                      </button>
+                    )}
+                  </div>
+                </li>
+              )
+            })}
           </ul>
         </div>
       ))}
@@ -125,11 +219,20 @@ function UnitsList({ units, onFilterFloor }: { units: Unit[]; onFilterFloor: (f:
 }
 
 export default function InspectorDrawer() {
-  const { selectedUlpin, selectedParcel, select, focusSelected, setFloorRange } = useDashboard()
+  const { selectedUlpin, selectedParcel, select, focusSelected, flatOverrides } = useDashboard()
   const { data: parcel, loading, error } = useParcel(selectedUlpin)
   const buildingId = selectedParcel?.building?.building_id ?? null
   const units = useBuildingUnits(buildingId)
   const open = Boolean(selectedUlpin)
+
+  // flat rows for the PDF — reflect the current merge / divide layout
+  const reportFlats = useMemo(() => {
+    if (!units.data) return []
+    const overrides = buildingId ? flatOverrides[buildingId] ?? {} : {}
+    return Array.from(unitsByFloor(units.data.units).entries())
+      .sort((a, b) => a[0] - b[0])
+      .flatMap(([floor, floorUnits]) => computeFloorLayout(floor, floorUnits, overrides[floor]).flats)
+  }, [units.data, flatOverrides, buildingId])
 
   useEffect(() => {
     if (!open) return
@@ -154,7 +257,7 @@ export default function InspectorDrawer() {
     void downloadParcelReport(
       parcel,
       selectedParcel,
-      units.data?.units ?? [],
+      reportFlats,
       `${name || parcel.ulpin}.pdf`,
     )
   }
@@ -298,25 +401,12 @@ export default function InspectorDrawer() {
               </div>
             </Collapsible>
 
-            {/* units */}
+            {/* flats & floors */}
             {buildingId && (
-              <Collapsible
-                title="Units &amp; floors"
-                icon={<IconBuilding />}
-                right={
-                  units.data ? (
-                    <span className="text-xs text-muted">{units.data.units.length} units</span>
-                  ) : null
-                }
-              >
-                {units.loading && <p className="text-sm text-muted">Loading units…</p>}
+              <Collapsible title="Flats &amp; floors" icon={<IconBuilding />}>
+                {units.loading && <p className="text-sm text-muted">Loading flats…</p>}
                 {units.error && <p className="text-sm text-danger">{units.error}</p>}
-                {units.data && (
-                  <UnitsList
-                    units={units.data.units}
-                    onFilterFloor={(f) => setFloorRange([f, f])}
-                  />
-                )}
+                {units.data && <FloorFlatsList buildingId={buildingId} units={units.data.units} />}
               </Collapsible>
             )}
           </>

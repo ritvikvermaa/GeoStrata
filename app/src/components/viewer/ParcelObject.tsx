@@ -3,6 +3,8 @@ import { Edges } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import type { Group } from 'three'
 import type { MockParcel } from '../../data/mockDb'
+import type { FlatSelection } from '../../lib/dashboardStore'
+import { flatCell, type FloorLayout } from '../../lib/flats'
 import { CATEGORY_COLOR } from '../../lib/legend'
 
 interface Props {
@@ -14,6 +16,10 @@ interface Props {
   accent: string
   onSelect: (ulpin: string) => void
   onHover: (ulpin: string | null) => void
+  /** per-floor flat layout — only supplied for the selected building */
+  flatLayouts?: Map<number, FloorLayout> | null
+  selectedFlat?: FlatSelection | null
+  onSelectFlat?: (f: FlatSelection | null) => void
 }
 
 /** Glass massing: translucent floor volumes with an emissive plate at every level. */
@@ -26,6 +32,9 @@ export default function ParcelObject({
   accent,
   onSelect,
   onHover,
+  flatLayouts,
+  selectedFlat,
+  onSelectFlat,
 }: Props) {
   const { footprint: f, building, category } = parcel
   const color = CATEGORY_COLOR[category]
@@ -46,6 +55,7 @@ export default function ParcelObject({
   const baseOpacity = dimmed ? 0.16 : 1
   const slabColor = category === 'green' ? '#2f9e58' : category === 'infra' ? '#475569' : color
   const slabOpacity = baseOpacity * (building ? 0.42 : 0.85)
+  const anyFlat = selected && selectedFlat != null
 
   return (
     <group
@@ -92,21 +102,89 @@ export default function ParcelObject({
           const w = f.width * 0.94
           const d = f.depth * 0.94
 
+          const layout = selected && flatLayouts ? flatLayouts.get(floorNum) : null
+
+          if (layout && layout.slotCount > 0) {
+            const floorHasFlat = selectedFlat?.floor === floorNum
+            const bandMuted = muted || (anyFlat && !floorHasFlat)
+
+            return (
+              <group key={i} position={[0, y, 0]}>
+                {layout.flats.map((flat) => {
+                  const isThis = floorHasFlat && selectedFlat?.index === flat.index
+                  const flatMuted = muted || (anyFlat && !isThis)
+                  const { cx, cz, fw: cellFw, fd: cellFd } = flatCell(layout.grid, flat.rect, w, d)
+                  const gapX = Math.min((w / layout.grid.cols) * 0.14, 0.7)
+                  const gapZ = Math.min((d / layout.grid.rows) * 0.14, 0.7)
+                  const fw = Math.max(cellFw - gapX, 0.4)
+                  const fd = Math.max(cellFd - gapZ, 0.4)
+
+                  return (
+                    <mesh
+                      key={flat.index}
+                      position={[cx, 0, cz]}
+                      castShadow={!flatMuted}
+                      renderOrder={1 + i}
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        onSelectFlat?.(
+                          isThis
+                            ? null
+                            : { buildingId: building.building_id, floor: floorNum, index: flat.index },
+                        )
+                      }}
+                    >
+                      <boxGeometry args={[fw, h, fd]} />
+                      <meshStandardMaterial
+                        color={color}
+                        transparent
+                        depthWrite={false}
+                        opacity={flatMuted ? 0.09 : isThis ? 0.62 : 0.5}
+                        emissive={isThis ? accent : '#000000'}
+                        emissiveIntensity={isThis ? 0.32 : 0}
+                        roughness={0.15}
+                      />
+                      <Edges threshold={15}>
+                        <lineBasicMaterial
+                          color={accent}
+                          transparent
+                          opacity={flatMuted ? 0.1 : isThis ? 0.9 : 0.5}
+                        />
+                      </Edges>
+                    </mesh>
+                  )
+                })}
+
+                {/* emissive floor-plate band */}
+                <mesh position={[0, -h / 2, 0]} renderOrder={1 + i}>
+                  <boxGeometry args={[w * 1.015, 0.05, d * 1.015]} />
+                  <meshBasicMaterial
+                    color={accent}
+                    transparent
+                    opacity={bandMuted ? 0.12 : floorHasFlat ? 0.85 : 0.55}
+                  />
+                </mesh>
+              </group>
+            )
+          }
+
+          const volMuted = muted || anyFlat
+
           return (
             <group key={i} position={[0, y, 0]}>
-              <mesh castShadow={!muted} renderOrder={1 + i}>
+              <mesh castShadow={!volMuted} renderOrder={1 + i}>
                 <boxGeometry args={[w, h, d]} />
                 <meshStandardMaterial
                   color={color}
                   transparent
                   depthWrite={false}
-                  opacity={muted ? 0.12 : active ? 0.6 : 0.5}
+                  opacity={volMuted ? 0.12 : active ? 0.6 : 0.5}
                   emissive={active ? accent : '#000000'}
                   emissiveIntensity={active ? 0.28 : 0}
                   roughness={0.15}
                 />
                 <Edges threshold={15}>
-                  <lineBasicMaterial color={accent} transparent opacity={muted ? 0.12 : 0.5} />
+                  <lineBasicMaterial color={accent} transparent opacity={volMuted ? 0.12 : 0.5} />
                 </Edges>
               </mesh>
               {/* emissive floor-plate band */}
@@ -115,7 +193,7 @@ export default function ParcelObject({
                 <meshBasicMaterial
                   color={accent}
                   transparent
-                  opacity={muted ? 0.15 : active ? 1 : 0.55}
+                  opacity={volMuted ? 0.15 : active ? 1 : 0.55}
                 />
               </mesh>
             </group>

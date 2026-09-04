@@ -4,13 +4,19 @@ import { Grid, OrbitControls } from '@react-three/drei'
 import { MOUSE, Spherical, TOUCH, Vector3 } from 'three'
 import { useDashboard } from '../../lib/dashboardStore'
 import { CATEGORY_COLOR } from '../../lib/legend'
-import { CATEGORY_LABELS, METRO_ULPIN, ROAD_NETWORK_ULPIN } from '../../data/mockDb'
+import {
+  buildingUnits,
+  CATEGORY_LABELS,
+  METRO_ULPIN,
+  ROAD_NETWORK_ULPIN,
+} from '../../data/mockDb'
+import { computeFloorLayout, flatCell, unitsByFloor, type FloorLayout } from '../../lib/flats'
 import { readSceneColors, type SceneColors } from './sceneColors'
 import ParcelObject from './ParcelObject'
 import Ground from './Ground'
 import CityGround from './CityGround'
 import MetroLine from './MetroLine'
-import CameraRig from './CameraRig'
+import CameraRig, { type FlatFocus } from './CameraRig'
 import { IconTarget, IconLayers } from '../../lib/icons'
 
 type OrbitLike = {
@@ -19,6 +25,12 @@ type OrbitLike = {
   minPolarAngle: number
   maxPolarAngle: number
 } | null
+
+// Stable references — passing fresh array/object literals makes r3f re-apply
+// them (and reset controls.target) on every render, which fights CameraRig.
+const INITIAL_TARGET: [number, number, number] = [0, 4, 0]
+const MOUSE_BUTTONS = { LEFT: MOUSE.PAN, MIDDLE: MOUSE.DOLLY, RIGHT: MOUSE.ROTATE }
+const TOUCHES = { ONE: TOUCH.PAN, TWO: TOUCH.DOLLY_ROTATE }
 
 /**
  * Trackpad gesture mapping:
@@ -76,13 +88,56 @@ function Scene({ colors }: { colors: SceneColors }) {
     hoveredUlpin,
     floorRange,
     focusNonce,
+    focusSelected,
+    flatOverrides,
+    selectedFlat,
     select,
     setHovered,
     isParcelVisible,
+    selectFlat,
   } = useDashboard()
 
   const roadNetwork = parcels.find((p) => p.ulpin === ROAD_NETWORK_ULPIN) ?? null
   const metro = parcels.find((p) => p.ulpin === METRO_ULPIN) ?? null
+
+  const selectedBuildingId = selectedParcel?.building?.building_id ?? null
+  const flatLayouts = useMemo(() => {
+    if (!selectedBuildingId) return null
+    const units = buildingUnits[selectedBuildingId] ?? []
+    if (!units.length) return null
+    const overrides = flatOverrides[selectedBuildingId] ?? {}
+    const layouts = new Map<number, FloorLayout>()
+    for (const [floor, floorUnits] of unitsByFloor(units)) {
+      layouts.set(floor, computeFloorLayout(floor, floorUnits, overrides[floor]))
+    }
+    return layouts
+  }, [selectedBuildingId, flatOverrides])
+
+  const activeFlat =
+    selectedFlat && selectedFlat.buildingId === selectedBuildingId ? selectedFlat : null
+
+  const flatFocus = useMemo<FlatFocus | null>(() => {
+    if (!activeFlat || !selectedParcel?.building || !flatLayouts) return null
+    const layout = flatLayouts.get(activeFlat.floor)
+    const flat = layout?.flats[activeFlat.index]
+    if (!layout || !flat) return null
+    const b = selectedParcel.footprint
+    const bld = selectedParcel.building
+    const w = b.width * 0.94
+    const d = b.depth * 0.94
+    const { cx, cz, fw, fd } = flatCell(layout.grid, flat.rect, w, d)
+    const rot = b.rotation ?? 0
+    const wx = b.x + cx * Math.cos(rot) - cz * Math.sin(rot)
+    const wz = b.z + cx * Math.sin(rot) + cz * Math.cos(rot)
+    const i = activeFlat.floor - bld.baseFloor
+    const h = bld.floorHeight * 0.88
+    return { x: wx, y: 0.12 + i * bld.floorHeight + h / 2, z: wz, size: Math.max(fw, fd) }
+  }, [activeFlat, selectedParcel, flatLayouts])
+
+  const handleSelectFlat = (f: typeof selectedFlat) => {
+    selectFlat(f)
+    focusSelected()
+  }
 
   return (
     <>
@@ -150,11 +205,14 @@ function Scene({ colors }: { colors: SceneColors }) {
             accent={colors.accent}
             onSelect={select}
             onHover={setHovered}
+            flatLayouts={isSelected ? flatLayouts : null}
+            selectedFlat={isSelected ? activeFlat : null}
+            onSelectFlat={handleSelectFlat}
           />
         )
       })}
 
-      <CameraRig parcel={selectedParcel} focusNonce={focusNonce} />
+      <CameraRig parcel={selectedParcel} focusNonce={focusNonce} flatFocus={flatFocus} />
       <TrackpadControls />
       <OrbitControls
         makeDefault
@@ -168,16 +226,9 @@ function Scene({ colors }: { colors: SceneColors }) {
         minDistance={12}
         maxDistance={260}
         maxPolarAngle={Math.PI / 2.05}
-        target={[0, 4, 0]}
-        mouseButtons={{
-          LEFT: MOUSE.PAN,
-          MIDDLE: MOUSE.DOLLY,
-          RIGHT: MOUSE.ROTATE,
-        }}
-        touches={{
-          ONE: TOUCH.PAN,
-          TWO: TOUCH.DOLLY_ROTATE,
-        }}
+        target={INITIAL_TARGET}
+        mouseButtons={MOUSE_BUTTONS}
+        touches={TOUCHES}
       />
     </>
   )

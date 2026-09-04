@@ -11,6 +11,18 @@ import {
 import { useSearchParams } from 'react-router-dom'
 import { parcels, type MockParcel } from '../data/mockDb'
 import type { LocatorCode } from '../types'
+import {
+  loadFlatOverrides,
+  saveFlatOverrides,
+  type FlatOverrides,
+  type FloorRects,
+} from './flats'
+
+export interface FlatSelection {
+  buildingId: string
+  floor: number
+  index: number
+}
 
 type Category = MockParcel['category']
 
@@ -36,6 +48,11 @@ interface DashboardState {
   focusNonce: number
   filtersActive: boolean
 
+  /** buildingId → floor → segment spans; empty floor entry = default layout */
+  flatOverrides: FlatOverrides
+  /** the flat currently isolated in 3D, if any */
+  selectedFlat: FlatSelection | null
+
   select: (ulpin: string | null) => void
   setHovered: (ulpin: string | null) => void
   toggleCategory: (c: Category) => void
@@ -44,6 +61,10 @@ interface DashboardState {
   focusSelected: () => void
   resetFilters: () => void
   isParcelVisible: (p: MockParcel) => boolean
+
+  selectFlat: (f: FlatSelection | null) => void
+  setFloorRects: (buildingId: string, floor: number, rects: FloorRects) => void
+  resetFloorFlats: (buildingId: string, floor: number) => void
 }
 
 const Ctx = createContext<DashboardState | null>(null)
@@ -72,6 +93,13 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
   )
   const [focusNonce, setFocusNonce] = useState(0)
 
+  const [flatOverrides, setFlatOverrides] = useState<FlatOverrides>(() => loadFlatOverrides())
+  const [selectedFlat, setSelectedFlat] = useState<FlatSelection | null>(null)
+
+  useEffect(() => {
+    saveFlatOverrides(flatOverrides)
+  }, [flatOverrides])
+
   const selectedParcel = useMemo(
     () => parcels.find((p) => p.ulpin === selectedUlpin) ?? null,
     [selectedUlpin],
@@ -92,8 +120,10 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
 
   const select = useCallback(
     (ulpin: string | null) => {
-      // Selection no longer moves the camera — the user pans/orbits freely and
-      // only the explicit "Recentre" button (focusSelected) flies the view.
+      setSelectedFlat(null)
+      // Selecting a parcel flies the camera to frame it (via the focus nonce
+      // that CameraRig watches), so the pick is always centred and visible.
+      if (ulpin) setFocusNonce((n) => n + 1)
       patchParams((p) => {
         if (ulpin) {
           p.set('ulpin', ulpin)
@@ -143,6 +173,33 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
 
   const focusSelected = useCallback(() => setFocusNonce((n) => n + 1), [])
 
+  const setFloorRects = useCallback(
+    (buildingId: string, floor: number, rects: FloorRects) => {
+      setFlatOverrides((prev) => ({
+        ...prev,
+        [buildingId]: { ...(prev[buildingId] ?? {}), [floor]: rects },
+      }))
+      setSelectedFlat(null)
+    },
+    [],
+  )
+
+  const resetFloorFlats = useCallback((buildingId: string, floor: number) => {
+    setFlatOverrides((prev) => {
+      const forBuilding = prev[buildingId]
+      if (!forBuilding || !(floor in forBuilding)) return prev
+      const nextForBuilding = { ...forBuilding }
+      delete nextForBuilding[floor]
+      const next = { ...prev }
+      if (Object.keys(nextForBuilding).length) next[buildingId] = nextForBuilding
+      else delete next[buildingId]
+      return next
+    })
+    setSelectedFlat(null)
+  }, [])
+
+  const selectFlat = useCallback((f: FlatSelection | null) => setSelectedFlat(f), [])
+
   const isParcelVisible = useCallback(
     (p: MockParcel) => visibleCategories.has(p.category) && visibleLocators.has(p.locator_code),
     [visibleCategories, visibleLocators],
@@ -163,6 +220,8 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
     floorRange,
     focusNonce,
     filtersActive,
+    flatOverrides,
+    selectedFlat,
     select,
     setHovered: setHoveredUlpin,
     toggleCategory,
@@ -171,6 +230,9 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
     focusSelected,
     resetFilters,
     isParcelVisible,
+    selectFlat,
+    setFloorRects,
+    resetFloorFlats,
   }
 
   // Clear an invalid ?ulpin= from a shared link

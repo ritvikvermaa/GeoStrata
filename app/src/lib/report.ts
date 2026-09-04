@@ -1,5 +1,6 @@
 import type { Parcel, Unit } from '../types'
 import type { MockParcel } from '../data/mockDb'
+import type { FloorFlat } from './flats'
 
 const UNIT_TYPE_LABEL: Record<Unit['type'], string> = {
   residential: 'Residential',
@@ -16,15 +17,16 @@ function val(v: string | number | null | undefined): string {
 }
 
 /**
- * Builds a paginated PDF report for a parcel and triggers a download. Carries the
- * same information the old CSV did: an attribute block grouped by section, a
- * per-floor unit table, and an occupancy summary. jspdf is loaded on demand so it
- * stays out of the initial bundle.
+ * Builds a paginated PDF report for a parcel and triggers a download: an
+ * attribute block grouped by section, a per-floor flat table, and an occupancy
+ * summary. The flat table reflects the current merge/divide layout — merged
+ * flats appear as a single combined row. jspdf is loaded on demand so it stays
+ * out of the initial bundle.
  */
 export async function downloadParcelReport(
   parcel: Parcel,
   meta: MockParcel | null,
-  units: Unit[],
+  flats: FloorFlat[],
   filename: string,
 ) {
   const [{ jsPDF }, autoTableMod] = await Promise.all([
@@ -85,21 +87,22 @@ export async function downloadParcelReport(
     margin: { left: margin, right: margin },
   })
 
-  if (units.length) {
-    const sorted = [...units].sort((a, b) => a.floor - b.floor || a.label.localeCompare(b.label))
-    const occupied = units.filter((u) => u.status === 'occupied').length
-    const floors = new Set(units.map((u) => u.floor)).size
+  if (flats.length) {
+    const sorted = [...flats].sort((a, b) => a.floor - b.floor || a.number - b.number)
+    const occupied = flats.filter((f) => f.status === 'occupied').length
+    const floors = new Set(flats.map((f) => f.floor)).size
+    const merged = flats.filter((f) => f.merged).length
 
     autoTable(doc, {
       startY: lastY(doc) + 24,
-      head: [['Floor', 'Unit', 'Type', 'Area (m²)', 'Status', 'Owner']],
-      body: sorted.map((u) => [
-        u.floor,
-        u.label,
-        UNIT_TYPE_LABEL[u.type],
-        val(u.area_sqm),
-        val(u.status),
-        val(u.owner_name),
+      head: [['Floor', 'Flat', 'Type', 'Area (m²)', 'Status', 'Owner / notes']],
+      body: sorted.map((f) => [
+        f.floor,
+        f.label,
+        UNIT_TYPE_LABEL[f.type],
+        val(f.area_sqm),
+        val(f.status),
+        f.merged ? `Combined · ${f.span} units` : val(f.owner_name),
       ]),
       styles: { fontSize: 9, cellPadding: 4 },
       headStyles: { fillColor: ACCENT },
@@ -111,9 +114,10 @@ export async function downloadParcelReport(
       startY: lastY(doc) + 24,
       head: [['Summary', '']],
       body: [
-        ['Total units', String(units.length)],
+        ['Total flats', String(flats.length)],
         ['Occupied', String(occupied)],
-        ['Vacant', String(units.length - occupied)],
+        ['Vacant', String(flats.length - occupied)],
+        ['Merged flats', String(merged)],
         ['Floors', String(floors)],
       ],
       styles: { fontSize: 9, cellPadding: 4 },
