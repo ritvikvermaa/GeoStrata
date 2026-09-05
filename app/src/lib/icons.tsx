@@ -103,3 +103,26 @@ export const IconCheck = (p: P) => (
     <path d="M20 6 9 17l-5-5" />
   </svg>
 )
+export const IconAlert = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M12 3 2 20h20L12 3Z" />
+    <path d="M12 10v4M12 17h.01" />
+  </svg>
+)
+export const IconRefresh = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M3 12a9 9 0 0 1 15-6.7L21 8M21 3v5h-5" />
+    <path d="M21 12a9 9 0 0 1-15 6.7L3 16M3 21v-5h5" />
+  </svg>
+)
+export const IconCpu = (p: P) => (
+  <svg {...base(p)}>
+    <rect x="6" y="6" width="12" height="12" rx="1.5" />
+    <path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3" />
+  </svg>
+)
+export const IconPlay = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M7 4v16l13-8L7 4Z" />
+  </svg>
+)

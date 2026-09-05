@@ -4,6 +4,7 @@ import SearchBar from './SearchBar'
 
 const nav = [
   { to: '/dashboard', label: 'Viewer' },
+  { to: '/pipeline', label: 'Pipeline' },
   { to: '/search', label: 'Search' },
   { to: '/settings', label: 'Settings' },
 ]
