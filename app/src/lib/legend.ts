@@ -9,6 +9,8 @@ export const CATEGORY_COLOR: Record<MockParcel['category'], string> = {
   green: '#22c55e',
   infra: '#64748b',
   vacant: '#a8a29e',
+  subsurface: '#b45309',
+  airspace: '#db2777',
 }
 
 export const UNIT_TYPE_COLOR: Record<Unit['type'], string> = {

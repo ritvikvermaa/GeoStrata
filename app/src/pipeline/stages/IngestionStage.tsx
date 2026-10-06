@@ -259,7 +259,7 @@ export default function IngestionStage() {
                     {state === 'in' ? (
                       <IconCheck className="h-4 w-4 text-success" />
                     ) : state === 'next' ? (
-                      <span className="text-[10px] font-medium uppercase text-accent">next</span>
+                      <span className="text-[10px] font-medium text-accent">next</span>
                     ) : null}
                   </span>
                 </div>

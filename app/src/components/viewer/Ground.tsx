@@ -6,7 +6,16 @@ import { METRO } from './cityLayout'
  * The ground plane, with rectangular openings cut where the metro runs in an
  * open cutting so the tunnel below is visible.
  */
-export default function Ground({ color, onDeselect }: { color: string; onDeselect: () => void }) {
+export default function Ground({
+  color,
+  onDeselect,
+  xray = false,
+}: {
+  color: string
+  onDeselect: () => void
+  /** see-through ground so subsurface volumes are visible */
+  xray?: boolean
+}) {
   const geometry = useMemo(() => {
     const H = 300
     const outer = new Shape()
@@ -41,12 +50,23 @@ export default function Ground({ color, onDeselect }: { color: string; onDeselec
       geometry={geometry}
       rotation={[-Math.PI / 2, 0, 0]}
       receiveShadow
-      onClick={(e) => {
-        e.stopPropagation()
-        onDeselect()
-      }}
+      // in x-ray mode the ground must not swallow clicks meant for the volumes beneath it
+      onClick={
+        xray
+          ? undefined
+          : (e) => {
+              e.stopPropagation()
+              onDeselect()
+            }
+      }
     >
-      <meshStandardMaterial color={color} roughness={1} />
+      <meshStandardMaterial
+        color={color}
+        roughness={1}
+        transparent={xray}
+        opacity={xray ? 0.2 : 1}
+        depthWrite={!xray}
+      />
     </mesh>
   )
 }

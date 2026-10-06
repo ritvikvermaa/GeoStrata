@@ -1,23 +1,61 @@
 # FEATURES.md
 
-Target features for the 3D cadastral dashboard (MVP → v1).
+Feature list for the 3D ULPIN / vertical property-mapping system. **✅ = in the prototype,
+🔲 = specified, not built.**
 
-## MVP (Day 1 against mock API)
-- CesiumJS/ThreeJS viewer renders provided `tileset.json` and `.b3dm` tile(s).
-- ULPIN search/autocomplete with results from `GET /api/v1/parcels/search?query=`.
-- Click-to-inspect: click a building/volume to open inspector with `/api/v1/parcels/{ulpin}` data.
-- Floor/unit filter panel populated from `/api/v1/buildings/{building_id}/units`.
-- Health indicator (reads `/api/v1/health`) in header.
-- Fully mocked backend; frontend code requires no changes when switching to real API (contracts honored).
+## A. Identity & data model
+- ✅ Volumetric parcel model: `stratum` + `vertical_extent` on every parcel.
+- ✅ Standard 3D ULPIN generator, parser and check-letter validator (`ULPIN_SPEC.md`).
+- ✅ Vertical column: all volumes over/under a plot, each with its own owner and rights.
+- ✅ Volume types: surface parcel, multi-storey apartments (floor/unit), basement, subsurface
+  utility corridor, transport corridor (metro tunnel + viaduct, flyovers, roads), air-rights.
+- 🔲 Split / merge with ULPIN supersession; versioned records.
 
-## v1 (After integration)
-- Spatial zoom-to and highlight for selected parcel.
-- Deep-linking: URL contains `ulpin` and filter state.
-- Export parcel metadata (CSV / PDF).
-- Layer controls (toggle additional 3D overlays).
-- Performance: streaming tiles, LOD, and memory management.
+## B. Data ingestion (pipeline stage 1)
+- ✅ Walkthrough of the six sources — drone imagery, LiDAR / point cloud, GIS parcel layers,
+  floor plans, GNSS/CORS control, DEM/DSM — registered to one CRS and vertical datum, with a
+  residual budget.
+- 🔲 Real ingestion services and format validators (LAS, GeoTIFF, GeoPackage, RINEX).
 
-## Nice-to-have
-- 2D map synchronized with 3D viewer (leaflet or Mapbox).
-- Editing suggestions (flag metadata changes) with review workflow.
-- User roles & permission-based UI.
+## C. AI / ML (advisory only; pipeline stage 2)
+- ✅ **Automated building extraction** — proposed footprints with confidence + reason string.
+- ✅ **Floor segmentation** — per-floor slab detection with confidence.
+- ✅ **Vertical parcel delineation** — proposed basement, utility-corridor and airspace strata.
+- ✅ **Intelligent topology validation** — see D.
+- 🔲 Real models; confidence calibration; active-learning feedback from reviewer decisions.
+
+## D. Deterministic geometry & topology (stages 3–4)
+- ✅ Deterministic reconstruction into closed floor solids with reproducible digests.
+- ✅ **Real topology validator** (in-browser API layer + inspector panel): column overlap, nesting, plan double-claims, cross-plot overlap, vertical-extent validity, airspace gaps — on box geometry.
+- ✅ Topology validation panel (pipeline walkthrough, scripted): watertightness, ring validity, floor stacking, nesting,
+  cross-owner volume overlap, boundary double-claims, vertical-datum consistency, airspace
+  accounting. Flags clear only when the linked review item is resolved.
+- ✅ Discrepancy review: ownership-conflict vs legal-restriction (easement) classification;
+  decisions `approved | corrected | rejected | escalated`.
+- 🔲 Live review-queue API and persistence.
+
+## E. Issuance (stage 5)
+- ✅ Issuance mints a 3D ULPIN for the parcel, each floor, and the basement / easement volumes.
+- ✅ Interactive viewer for the issued record (click parcel or floor plate).
+- 🔲 Sealed, versioned `parcel_records`.
+
+## F. Viewer & dashboard
+- ✅ 3D city: buildings as glass massing with floor plates; roads + flyovers; metro in
+  tunnel / cutting / viaduct.
+- ✅ Buried and floating volumes rendered at their true vertical extent.
+- ✅ **Subsurface x-ray** toggle (auto-on when a buried volume is selected).
+- ✅ Search by 3D ULPIN, address or owner; advanced browse with locator filter.
+- ✅ Click-to-inspect: stratum, vertical extent, vertical column, ownership, rights &
+  restrictions, ULPIN anatomy, flats & floors.
+- ✅ Floor / range filter; isolate a flat in 3D (read-only — the register is not edited from the viewer).
+- ✅ Deep links (`?ulpin=`, `?floors=`), PDF report, open-in-2D-map.
+- 🔲 CSV export.
+- ✅ Health / status page.
+- 🔲 CesiumJS / 3D Tiles viewer swap; layer controls for real overlays.
+
+## G. Nice-to-have
+- 🔲 Volumetric queries ("what lies within 5 m of this excavation?", "who owns airspace above
+  X?").
+- 🔲 2D map synchronised with 3D viewer.
+- 🔲 Role-based UI (reviewer / officer / planner / public read-only).
+- 🔲 Utility-network topology (connectivity, flow direction) on top of corridor volumes.

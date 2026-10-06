@@ -1,6 +1,8 @@
 # API_ROUTES.md
 
-This document defines the mock API contract the Frontend & 3D WebGL Developer will use to build the 3D cadastral dashboard.
+This document defines the API contract behind the 3D ULPIN / vertical property-mapping system. The frontend prototype implements it against an in-memory mock (`app/src/api/client.ts`); a real backend drops in by setting `VITE_API_BASE`.
+
+Identifiers are **3D ULPINs** (see [`ULPIN_SPEC.md`](ULPIN_SPEC.md)) — every volume (ground parcel, floor, basement, utility corridor, transport corridor, air-rights) has its own.
 
 > **Base path**: `/api/v1`
 
@@ -25,42 +27,79 @@ Returns the root `tileset.json` for a 3D Tileset (CesiumJS / 3D Tiles).
 ```
 
 ### `GET /api/v1/parcels/{ulpin}`
-Parcel metadata by ULPIN.
-- Purpose: Click-to-inspect shows parcel/ownership/rights data.
+Volume metadata by 3D ULPIN.
+- Purpose: click-to-inspect shows volume / ownership / rights data.
 - Response fields:
-  - `ulpin` (string)
-  - `parent_ulpin` (string|null)
-  - `locator_code` (string) — A/U/S/P/T/R
+  - `ulpin` (string) — 3D ULPIN, see `ULPIN_SPEC.md`
+  - `parent_ulpin` (string|null) — ground parcel of the column for basement / air-rights volumes; an administrative parent for ground parcels
+  - `locator_code` (string) — A/U/S/P/T/R (administrative land class)
   - `level` (int) — administrative level
-  - `owner` (object) — `{ name, id, contact? }`
+  - `stratum` (string) — `G | F | B | U | T | A` (ground, floor/unit, basement, utility corridor, transport corridor, air-rights)
+  - `vertical_extent` (object) — `{ z_min, z_max, reference: "surface" }`, metres vs. local ground; negative = below ground
+  - `owner` (object) — `{ name, id, contact? }` — the owner **of this volume**, which may differ from the surface owner
   - `rights` (array of strings)
   - `restrictions` (array of strings)
-  - `geometry_ref` (string) — pointer or id for parcel footprint (not raw geometry)
-- Example:
+  - `geometry_ref` (string) — pointer or id for the volume's solid (not raw geometry)
+  - `building_id` (string|null) — present when the volume is a building with units
+- Example (a basement owned with, but stratified apart from, the tower above it):
 ```json
 {
-  "ulpin": "ULP-000-123",
-  "parent_ulpin": "ULP-000-100",
-  "locator_code": "A",
-  "level": 3,
-  "owner": { "name": "Jane Doe", "id": "owner-987" },
-  "rights": ["ownership", "usufruct"],
-  "restrictions": ["heritage-protected"],
-  "geometry_ref": "geom-1423"
+  "ulpin": "UL3D-DEL-000-001-B01-T",
+  "parent_ulpin": "UL3D-DEL-000-001-G00-N",
+  "locator_code": "P",
+  "level": 4,
+  "stratum": "B",
+  "vertical_extent": { "z_min": -7, "z_max": 0, "reference": "surface" },
+  "owner": { "name": "Meridian Housing Society", "id": "own-501" },
+  "rights": ["ownership", "parking-allocation", "strata-subdivision"],
+  "restrictions": ["no-habitable-use", "fire-egress-clearance"],
+  "geometry_ref": "geom-1011",
+  "building_id": null
+}
+```
+
+### `GET /api/v1/parcels/{ulpin}/column`
+Every volume stacked over / under the plot that `ulpin` belongs to — the *vertical column*.
+- Purpose: the inspector's elevation strip; "who owns what above and below this plot?".
+- Response: volumes ordered top → bottom by `z_max`. Volumes in one column never overlap unless a registered right allows it.
+```json
+{
+  "root_ulpin": "UL3D-DEL-000-004-G00-U",
+  "volumes": [
+    {
+      "ulpin": "UL3D-DEL-000-004-A01-O",
+      "display_name": "17 Sansad Marg — Air-Rights Volume (12–36 m)",
+      "stratum": "A",
+      "vertical_extent": { "z_min": 12, "z_max": 36, "reference": "surface" },
+      "owner_name": "Sansad Marg Retail Holdings Pvt. Ltd.",
+      "rights": ["air-rights", "transferable-development-rights"]
+    },
+    {
+      "ulpin": "UL3D-DEL-000-004-G00-U",
+      "display_name": "17 Sansad Marg — Heritage House",
+      "stratum": "G",
+      "vertical_extent": { "z_min": 0, "z_max": 11.4, "reference": "surface" },
+      "owner_name": "National Heritage Trust",
+      "rights": ["ownership", "custodianship"]
+    }
+  ]
 }
 ```
 
 ### `GET /api/v1/parcels/search?query=`
-ULPIN or address-based search. Returns matching parcel summaries for the search/autocomplete.
+3D ULPIN, address or owner search. Returns matching parcel summaries for the search/autocomplete.
 - Query param: `query` (string)
 - Response: array of parcel summary objects:
 ```json
 [
   {
-    "ulpin": "ULP-000-123",
-    "display_name": "123 Example St — Building A",
+    "ulpin": "UL3D-DEL-000-001-G00-N",
+    "display_name": "Meridian Block A — Tower 1",
     "tileset_id": "tileset-001",
-    "centroid": { "lat": 12.34, "lon": 56.78 }
+    "centroid": { "lat": 28.6139, "lon": 77.209 },
+    "stratum": "G",
+    "locator_code": "A",
+    "owner_name": "Meridian Housing Society"
   }
 ]
 ```
@@ -108,14 +147,14 @@ List open (and optionally resolved) discrepancy items.
     "status": "pending",
     "kind": "ownership-conflict",
     "parcel": {
-      "ulpin": "ULP-DEL-114-116",
+      "ulpin": "UL3D-DEL-114-116-G00-C",
       "building_id": "bld-b3",
       "unit_id": null,
       "display_name": "Rajpath Sector — Block B3"
     },
-    "related_parcel_ulpin": "ULP-DEL-114-118",
+    "related_parcel_ulpin": "UL3D-DEL-114-118-G00-Y",
     "title": "Eastern boundary offset",
-    "location": "Eastern edge, full height — adjoining parcel ULP-DEL-114-118",
+    "location": "Eastern edge, full height — adjoining parcel UL3D-DEL-114-118-G00-Y",
     "measurement": {
       "summary": "0.82 m outward vs. the 2019 cadastral record",
       "overlap_area_sqm": 21.3,
@@ -182,8 +221,14 @@ The final, sealed record — what the ULPIN Issuance stage renders once every
 linked review item is resolved.
 ```json
 {
-  "ulpin": "UL3D-DEL-2026-000731-B",
+  "ulpin": "UL3D-DEL-114-116-G00-C",
   "legacy_ulpin": "ULP-DEL-114-116",
+  "stratum": "G",
+  "vertical_extent": { "z_min": 0, "z_max": 27.2, "reference": "surface" },
+  "column": [
+    { "ulpin": "UL3D-DEL-114-116-B01-I", "stratum": "B", "vertical_extent": { "z_min": -3.4, "z_max": 0, "reference": "surface" } },
+    { "ulpin": "UL3D-DEL-114-116-U01-C", "stratum": "U", "vertical_extent": { "z_min": -2.5, "z_max": -1.7, "reference": "surface" } }
+  ],
   "status": "issued",
   "version": 1,
   "display_name": "Rajpath Sector — Block B3, Mixed-use",
@@ -206,6 +251,7 @@ linked review item is resolved.
   "issued_by": "off-4471"
 }
 ```
+- `column` lists the other volumes issued with this record (each has its own record). Floor ULPINs (`…-F03-G`) are derived from `building_id`'s units.
 - `status`: `draft | pending_review | issued | superseded` — the UI only shows
   the Issuance stage once `status: "issued"`.
 - `geometry_ref` here is the *sealed* solid (post-review), distinct from the
@@ -213,6 +259,37 @@ linked review item is resolved.
 - Floor/unit detail (use, unit count, area per floor) comes from the existing
   `GET /api/v1/buildings/{building_id}/units` — no need to duplicate it here,
   just keep `building_id` resolvable from `ulpin` (see `parcels` table).
+
+---
+
+## Topology validation & ULPIN lookup — **implemented** (`app/src/api/`)
+
+These two endpoints run for real in the in-browser mock (`app/src/api/core.ts`); the backend must return the same shapes.
+Geometry is axis-aligned boxes (plan footprint × vertical extent); rotated footprints and real
+solids come with the geometry engine. The pipeline walkthrough's own topology panel
+(`TOPOLOGY_CHECKS` in `pipelineData.ts`) is still a scripted illustration.
+
+### `GET /api/v1/parcels/{ulpin}/topology`
+Validates the vertical column the volume belongs to, plus its interactions with the rest of the city.
+```json
+{
+  "ulpin": "UL3D-DEL-000-001-B01-T",
+  "plot_key": "DEL-000-001",
+  "checks": [
+    { "id": "column-overlap", "label": "Volumes in the column do not overlap", "status": "pass", "detail": "Every volume in this column occupies its own height band." }
+  ],
+  "issuable": true
+}
+```
+- `status`: `pass | flag | info`. `issuable` is `true` only when no check is `flag`.
+- Implemented check ids: `vertical-extent` (z_min ≤ z_max), `column-overlap` (no two volumes in a column share heights, unless a registered easement/right-of-way covers it), `nesting` (air-rights inside their plot footprint), `plan-double-claim` (no two ground parcels overlap in plan), `cross-plot-overlap` (no unexplained intersection with other plots' volumes), `airspace-accounted` (gaps between stacked volumes reported as `info`).
+- Not yet implemented (need real solids): watertightness, ring validity, floor stacking tolerance, boundary agreement with the cadastre, vertical-datum residuals.
+
+### `GET /api/v1/ulpin/{value}`
+Parses and validates a 3D ULPIN (format + check letter) and says whether it is registered here.
+```json
+{ "value": "UL3D-DEL-000-001-B01-T", "valid": true, "city": "DEL", "zone": "000", "plot": "001", "stratum": "B", "level": 1, "check": "T", "registered": true }
+```
 
 ---
 

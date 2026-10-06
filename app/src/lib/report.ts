@@ -1,5 +1,6 @@
 import type { Parcel, Unit } from '../types'
 import type { MockParcel } from '../data/mockDb'
+import { STRATUM_META } from './ulpin'
 import type { FloorFlat } from './flats'
 
 const UNIT_TYPE_LABEL: Record<Unit['type'], string> = {
@@ -19,8 +20,7 @@ function val(v: string | number | null | undefined): string {
 /**
  * Builds a paginated PDF report for a parcel and triggers a download: an
  * attribute block grouped by section, a per-floor flat table, and an occupancy
- * summary. The flat table reflects the current merge/divide layout — merged
- * flats appear as a single combined row. jspdf is loaded on demand so it stays
+ * summary. jspdf is loaded on demand so it stays
  * out of the initial bundle.
  */
 export async function downloadParcelReport(
@@ -58,6 +58,12 @@ export async function downloadParcelReport(
     ['Identity', 'Name', val(parcel.display_name)],
     ['Identity', 'Address', val(meta?.address)],
     ['Identity', 'Locator code', val(parcel.locator_code)],
+    ['Identity', 'Stratum', val(`${parcel.stratum} — ${STRATUM_META[parcel.stratum].label}`)],
+    [
+      'Identity',
+      'Vertical extent',
+      val(`${parcel.vertical_extent.z_min} m to ${parcel.vertical_extent.z_max} m vs. local ground`),
+    ],
     ['Identity', 'Admin level', val(parcel.level)],
     ['Identity', 'Parent ULPIN', val(parcel.parent_ulpin)],
     ['Location', 'Latitude', val(parcel.centroid.lat)],
@@ -91,7 +97,6 @@ export async function downloadParcelReport(
     const sorted = [...flats].sort((a, b) => a.floor - b.floor || a.number - b.number)
     const occupied = flats.filter((f) => f.status === 'occupied').length
     const floors = new Set(flats.map((f) => f.floor)).size
-    const merged = flats.filter((f) => f.merged).length
 
     autoTable(doc, {
       startY: lastY(doc) + 24,
@@ -102,7 +107,7 @@ export async function downloadParcelReport(
         UNIT_TYPE_LABEL[f.type],
         val(f.area_sqm),
         val(f.status),
-        f.merged ? `Combined · ${f.span} units` : val(f.owner_name),
+        val(f.owner_name),
       ]),
       styles: { fontSize: 9, cellPadding: 4 },
       headStyles: { fillColor: ACCENT },
@@ -117,7 +122,6 @@ export async function downloadParcelReport(
         ['Total flats', String(flats.length)],
         ['Occupied', String(occupied)],
         ['Vacant', String(flats.length - occupied)],
-        ['Merged flats', String(merged)],
         ['Floors', String(floors)],
       ],
       styles: { fontSize: 9, cellPadding: 4 },

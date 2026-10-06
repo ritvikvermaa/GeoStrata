@@ -24,14 +24,14 @@ function Rail() {
   const { stageIndex, maxReached, goTo, resolved } = usePipeline()
   return (
     <nav className="border-b border-border bg-surface px-3 py-3 sm:px-5">
-      <ol className="mx-auto flex max-w-5xl items-center gap-2">
+      <ol className="mx-auto flex max-w-7xl items-center gap-2">
         {STAGES.map((s, i) => {
           const Icon = STAGE_ICON[i]
           const done = i < stageIndex || (s.id === 'review' && resolved.size >= 2 && i <= stageIndex)
           const active = i === stageIndex
           const reachable = i <= maxReached
           return (
-            <li key={s.id} className="flex flex-1 items-center gap-2">
+            <li key={s.id} className="flex min-w-0 flex-1 items-center gap-2">
               <button
                 type="button"
                 disabled={!reachable}
@@ -91,10 +91,10 @@ function Narration() {
     <aside className="shrink-0 border-b border-border bg-surface px-5 py-4 lg:w-[340px] lg:border-b-0 lg:border-r lg:py-6">
       <div className="mx-auto max-w-5xl lg:max-w-none">
         <div className="flex items-center gap-2">
-          <span className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">
+          <span className="text-xs font-semibold text-muted">
             Stage {s.n} / {STAGES.length}
           </span>
-          <span className={`chip border ${fidelityColor} py-0 text-[10px] uppercase`}>
+          <span className={`chip border ${fidelityColor} py-0 text-[10px]  `}>
             {s.fidelity === 'live + concept' ? 'live + concept' : s.fidelity}
           </span>
         </div>

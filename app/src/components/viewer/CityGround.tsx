@@ -5,6 +5,8 @@ interface Props {
   accent: string
   selected: boolean
   dimmed: boolean
+  /** see-through mode — roads fade so the subsurface shows through */
+  xray?: boolean
   onSelect: () => void
   onHover: (hovering: boolean) => void
 }
@@ -88,24 +90,45 @@ function FlyoverPart({ fo }: { fo: Flyover }) {
  * Street network + flyovers, selectable as one layer (the Sector Street Network).
  * Clicking any road strip, deck or ramp selects the whole network.
  */
-export default function CityGround({ road, accent, selected, dimmed, onSelect, onHover }: Props) {
+export default function CityGround({
+  road,
+  accent,
+  selected,
+  dimmed,
+  xray = false,
+  onSelect,
+  onHover,
+}: Props) {
   const color = selected ? accent : road
-  const opacity = dimmed ? 0.28 : 1
+  const opacity = dimmed ? 0.28 : xray ? 0.3 : 1
 
   return (
+    // in x-ray mode the street layer goes inert so clicks reach the volumes beneath it
     <group
-      onClick={(e) => {
-        e.stopPropagation()
-        onSelect()
-      }}
-      onPointerOver={(e) => {
-        e.stopPropagation()
-        onHover(true)
-      }}
-      onPointerOut={(e) => {
-        e.stopPropagation()
-        onHover(false)
-      }}
+      onClick={
+        xray
+          ? undefined
+          : (e) => {
+              e.stopPropagation()
+              onSelect()
+            }
+      }
+      onPointerOver={
+        xray
+          ? undefined
+          : (e) => {
+              e.stopPropagation()
+              onHover(true)
+            }
+      }
+      onPointerOut={
+        xray
+          ? undefined
+          : (e) => {
+              e.stopPropagation()
+              onHover(false)
+            }
+      }
     >
       {ROADS.map((r: Rect, i) => (
         <mesh
@@ -119,8 +142,9 @@ export default function CityGround({ road, accent, selected, dimmed, onSelect, o
             color={color}
             roughness={0.98}
             metalness={0}
-            transparent={dimmed}
+            transparent={dimmed || xray}
             opacity={opacity}
+            depthWrite={!xray}
           />
         </mesh>
       ))}

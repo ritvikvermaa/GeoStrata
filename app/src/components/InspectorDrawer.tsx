@@ -2,7 +2,11 @@ import { useEffect, useMemo, useState } from 'react'
 import { useDashboard } from '../lib/dashboardStore'
 import { useBuildingUnits, useParcel } from '../lib/hooks'
 import { LOCATOR_LABELS } from '../data/mockDb'
-import { computeFloorLayout, divideRect, mergeRects, unitsByFloor } from '../lib/flats'
+import { STRATUM_META } from '../lib/ulpin'
+import VerticalColumn from './VerticalColumn'
+import UlpinAnatomy from './UlpinAnatomy'
+import TopologyChecks from './TopologyChecks'
+import { computeFloorLayout, unitsByFloor } from '../lib/flats'
 import { UNIT_TYPE_COLOR, UNIT_TYPE_LABEL } from '../lib/legend'
 import { downloadParcelReport } from '../lib/report'
 import type { Unit } from '../types'
@@ -15,7 +19,18 @@ import {
   IconBuilding,
   IconUser,
   IconShield,
+  IconLayers,
 } from '../lib/icons'
+
+/** e.g. "0 → +38.4 m (surface to roof)", "−7 → 0 m (7 m below ground)" */
+function extentLabel(zMin: number, zMax: number): string {
+  const f = (n: number) => (n % 1 === 0 ? String(n) : n.toFixed(1))
+  if (zMin === 0 && zMax === 0) return 'surface (0 m)'
+  if (zMax <= 0) return `${f(zMin)} → ${f(zMax)} m · ${f(-zMin)} m deep`
+  if (zMin < 0) return `${f(zMin)} → +${f(zMax)} m · ${f(zMax - zMin)} m tall`
+  if (zMin === 0) return `0 → +${f(zMax)} m · ground to roof`
+  return `+${f(zMin)} → +${f(zMax)} m · ${f(zMax - zMin)} m of airspace`
+}
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -70,7 +85,7 @@ function Skeleton() {
   )
 }
 
-/** Per-floor flat list with merge / divide / isolate controls. */
+/** Per-floor flat list with isolate controls. */
 function FloorFlatsList({ buildingId, units }: { buildingId: string; units: Unit[] }) {
   const {
     floorRange,
@@ -78,17 +93,13 @@ function FloorFlatsList({ buildingId, units }: { buildingId: string; units: Unit
     selectedFlat,
     selectFlat,
     focusSelected,
-    flatOverrides,
-    setFloorRects,
-    resetFloorFlats,
   } = useDashboard()
 
   const floors = useMemo(() => {
-    const overrides = flatOverrides[buildingId] ?? {}
     return Array.from(unitsByFloor(units).entries())
       .sort((a, b) => b[0] - a[0])
-      .map(([floor, floorUnits]) => computeFloorLayout(floor, floorUnits, overrides[floor]))
-  }, [units, flatOverrides, buildingId])
+      .map(([floor, floorUnits]) => computeFloorLayout(floor, floorUnits))
+  }, [units])
 
   const totalFlats = floors.reduce((n, l) => n + l.flats.length, 0)
   const isFloorIsolated = (f: number) =>
@@ -97,29 +108,19 @@ function FloorFlatsList({ buildingId, units }: { buildingId: string; units: Unit
   return (
     <div className="space-y-4">
       <p className="text-xs text-muted">
-        {totalFlats} flats across {floors.length} floors. Merge or divide flats to renumber a
-        floor — changes are saved in this browser.
+        {totalFlats} flats across {floors.length} floors. Isolate a floor or a single flat to see it in 3D.
       </p>
 
       {floors.map((layout) => (
         <div key={layout.floor}>
           <div className="mb-1.5 flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold uppercase tracking-wide text-muted">
+            <span className="text-xs font-semibold text-muted">
               Floor {layout.floor}
-              <span className="ml-1.5 lowercase text-muted/70">
+              <span className="ml-1.5 text-muted/70">
                 · {layout.flats.length} {layout.flats.length === 1 ? 'flat' : 'flats'}
               </span>
             </span>
             <div className="flex shrink-0 items-center gap-2">
-              {layout.customised && (
-                <button
-                  type="button"
-                  onClick={() => resetFloorFlats(buildingId, layout.floor)}
-                  className="text-xs font-medium text-muted hover:text-fg hover:underline"
-                >
-                  Reset
-                </button>
-              )}
               <button
                 type="button"
                 onClick={() =>
@@ -150,9 +151,6 @@ function FloorFlatsList({ buildingId, units }: { buildingId: string; units: Unit
                     />
                     <span className="font-mono text-xs">{flat.label}</span>
                     <span className="text-muted">{UNIT_TYPE_LABEL[flat.type]}</span>
-                    {flat.merged && (
-                      <span className="chip py-0 text-[10px] text-muted">{flat.span} units</span>
-                    )}
                     <span className="ml-auto flex shrink-0 items-center gap-2 text-xs text-muted">
                       {flat.area_sqm ? `${flat.area_sqm} m²` : null}
                       <span
@@ -180,33 +178,6 @@ function FloorFlatsList({ buildingId, units }: { buildingId: string; units: Unit
                     >
                       {isThis ? 'Isolated in 3D' : 'Isolate in 3D'}
                     </button>
-                    {flat.mergeableWith.map((partner) => (
-                      <button
-                        key={partner.index}
-                        type="button"
-                        onClick={() =>
-                          setFloorRects(
-                            buildingId,
-                            layout.floor,
-                            mergeRects(layout.rects, flat.index, partner.index),
-                          )
-                        }
-                        className="rounded-sm border border-border px-2 py-0.5 text-xs font-medium hover:bg-surface-2"
-                      >
-                        Merge with {partner.label}
-                      </button>
-                    ))}
-                    {flat.span > 1 && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setFloorRects(buildingId, layout.floor, divideRect(layout.rects, flat.index))
-                        }
-                        className="rounded-sm border border-border px-2 py-0.5 text-xs font-medium hover:bg-surface-2"
-                      >
-                        Divide
-                      </button>
-                    )}
                   </div>
                 </li>
               )
@@ -219,20 +190,19 @@ function FloorFlatsList({ buildingId, units }: { buildingId: string; units: Unit
 }
 
 export default function InspectorDrawer() {
-  const { selectedUlpin, selectedParcel, select, focusSelected, flatOverrides } = useDashboard()
+  const { selectedUlpin, selectedParcel, select, focusSelected } = useDashboard()
   const { data: parcel, loading, error } = useParcel(selectedUlpin)
   const buildingId = selectedParcel?.building?.building_id ?? null
   const units = useBuildingUnits(buildingId)
   const open = Boolean(selectedUlpin)
 
-  // flat rows for the PDF — reflect the current merge / divide layout
+  // flat rows for the PDF — one row per flat
   const reportFlats = useMemo(() => {
     if (!units.data) return []
-    const overrides = buildingId ? flatOverrides[buildingId] ?? {} : {}
     return Array.from(unitsByFloor(units.data.units).entries())
       .sort((a, b) => a[0] - b[0])
-      .flatMap(([floor, floorUnits]) => computeFloorLayout(floor, floorUnits, overrides[floor]).flats)
-  }, [units.data, flatOverrides, buildingId])
+      .flatMap(([floor, floorUnits]) => computeFloorLayout(floor, floorUnits).flats)
+  }, [units.data])
 
   useEffect(() => {
     if (!open) return
@@ -315,6 +285,15 @@ export default function InspectorDrawer() {
                     {parcel.centroid.lat.toFixed(5)}, {parcel.centroid.lon.toFixed(5)}
                   </span>
                 </Row>
+                <Row label="Stratum">
+                  {STRATUM_META[parcel.stratum].label}
+                  <span className="ml-1.5 text-xs text-muted">({parcel.stratum})</span>
+                </Row>
+                <Row label="Vertical extent">
+                  <span className="font-mono text-xs">
+                    {extentLabel(parcel.vertical_extent.z_min, parcel.vertical_extent.z_max)}
+                  </span>
+                </Row>
                 <Row label="Admin level">{parcel.level}</Row>
                 <Row label="Parent">
                   {parcel.parent_ulpin ? (
@@ -344,6 +323,11 @@ export default function InspectorDrawer() {
                 </div>
               )}
             </div>
+
+            {/* the vertical stack of volumes over / under this plot */}
+            <Collapsible title="Vertical column" icon={<IconLayers />}>
+              <VerticalColumn ulpin={parcel.ulpin} />
+            </Collapsible>
 
             {/* ownership */}
             <Collapsible title="Ownership" icon={<IconUser />}>
@@ -399,6 +383,14 @@ export default function InspectorDrawer() {
                   </div>
                 </div>
               </div>
+            </Collapsible>
+
+            <Collapsible title="Topology validation" icon={<IconShield />} defaultOpen={false}>
+              <TopologyChecks ulpin={parcel.ulpin} />
+            </Collapsible>
+
+            <Collapsible title="3D ULPIN anatomy" icon={<IconShield />} defaultOpen={false}>
+              <UlpinAnatomy ulpin={parcel.ulpin} />
             </Collapsible>
 
             {/* flats & floors */}

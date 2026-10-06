@@ -183,7 +183,7 @@ export default function GeometryStage() {
 
         {current && (
           <div className="rounded-lg border border-border bg-surface p-4 text-sm">
-            <p className="text-[10px] font-semibold uppercase tracking-wide text-muted">
+            <p className="text-[10px] font-semibold text-muted">
               Floor {current.floor} solid
             </p>
             <dl className="mt-1.5 grid grid-cols-2 gap-x-3 gap-y-1 text-xs">

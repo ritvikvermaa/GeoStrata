@@ -1,19 +1,27 @@
 # DATABASE_SCHEMA.md
 
-Suggested minimal database schema for the API backing the 3D cadastral dashboard.
+Suggested minimal database schema for the API backing the 3D ULPIN / vertical property-mapping system.
 This is intentionally small — the frontend never touches raw pipeline data, it reads API objects.
+
+The central idea: a **parcel row is a volume**, not a polygon. Every row carries a `stratum` and a
+vertical extent, and rows that share a plot key form a vertical *column*.
 
 ## Tables / Collections
 
 ### parcels
-- `ulpin` (PK, string)
-- `parent_ulpin` (string, nullable)
+One row per volume.
+- `ulpin` (PK, string) — 3D ULPIN, format in `ULPIN_SPEC.md`
+- `plot_key` (string, indexed) — `CITY-ZONE-PLOT`, derived from the ULPIN; groups a vertical column
+- `stratum` (char) — `G | F | B | U | T | A`
+- `z_min` (float) — metres vs. local ground surface (negative = below)
+- `z_max` (float)
+- `parent_ulpin` (string, nullable) — the column's ground parcel for B/U/A volumes
 - `locator_code` (string) — one of [A, U, S, P, T, R]
 - `level` (integer)
 - `owner_id` (string)
 - `rights` (json/array)
 - `restrictions` (json/array)
-- `geometry_ref` (string)
+- `geometry_ref` (string) — the volume's solid (a closed 3D mesh / B-rep, never a 2D polygon)
 - `tileset_id` (string) — which tileset contains the 3D volumes
 - `centroid_lat` (float)
 - `centroid_lon` (float)
@@ -92,7 +100,29 @@ parcel reaches a terminal status. Backs `GET /api/v1/parcels/{ulpin}/record`.
 - `issued_at` (timestamp, nullable)
 - `issued_by` (FK -> users/officers, nullable)
 
+### topology_checks
+Result of each validation run per parcel column (append-only). Backs `GET /api/v1/parcels/{ulpin}/topology`.
+- `check_id` (PK, string)
+- `plot_key` (string) — the column that was validated
+- `rule` (string) — `watertight | ring-validity | floor-stacking | nesting | column-overlap | adjoining-boundary | vertical-datum | airspace-accounted`
+- `status` (string) — `pass | flag | info`
+- `detail` (text)
+- `discrepancy_id` (FK -> discrepancies, nullable) — set when a `flag` spawned a review item
+- `run_at` (timestamp)
+
+### easements (registered rights that permit volume overlap)
+- `easement_id` (PK, string) — e.g. `EAS-DEL-2004-2291`
+- `burdened_ulpin` (FK -> parcels) — the volume that carries the encumbrance
+- `benefiting_ulpin` (FK -> parcels, nullable) — e.g. the utility corridor volume
+- `kind` (string) — `utility | access | support | view-cone | other`
+- `instrument_ref` (string), `registered_at` (date)
+
+The topology validator allows two volumes in one column to intersect **only** where an
+`easements` row covers the intersection.
+
 ## Indexing & Geo considerations
-- Index `ulpin` and `tileset_id` for fast lookups.
+- Index `ulpin`, `plot_key` and `tileset_id` for fast lookups; `(plot_key, z_max DESC)` serves the column endpoint.
+- Store volumes in PostGIS 3D types (`POLYHEDRALSURFACE` / `TIN`, or `geometry(PolyhedralSurfaceZ)`) with a 3D GiST index (`&&&`) for volumetric intersection and containment queries.
+- Enforce at the database level: `z_min < z_max`; the ULPIN check letter (`CHECK` calling an allocation-service function or a trigger); no unexplained intersections within one `plot_key`.
 - Use spatial indexes on centroid or geometry references if the backend supports spatial queries.
 - Keep geometry blobs out of the main API responses (frontend uses `geometry_ref` / tilesets).

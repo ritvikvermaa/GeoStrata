@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { usePipeline } from '../pipelineStore'
-import { EXTRACTIONS, confidenceBand, type Extraction } from '../pipelineData'
+import { EXTRACTIONS, STRATA_PROPOSALS, confidenceBand, type Extraction } from '../pipelineData'
 import { IconAlert, IconCheck, IconTarget } from '../../lib/icons'
+import DelineationPanel from './DelineationPanel'
 
 const VB = { w: 760, h: 460 }
 
@@ -22,6 +23,7 @@ function toPath(poly: [number, number][], hole?: [number, number][]): string {
 export default function ExtractionStage() {
   const { acceptedExtractionId, acceptExtraction } = usePipeline()
   const [shown, setShown] = useState(0)
+  const [view, setView] = useState<'footprints' | 'vertical'>('footprints')
   const [selected, setSelected] = useState<string>(
     EXTRACTIONS.find((e) => e.focus)?.id ?? EXTRACTIONS[0].id,
   )
@@ -55,12 +57,36 @@ export default function ExtractionStage() {
           <IconAlert className="h-3.5 w-3.5" />
           Advisory only — not written to the register
         </span>
+        <div className="inline-flex rounded-md border border-border bg-surface p-0.5 text-xs font-medium">
+          {(
+            [
+              ['footprints', 'Building extraction'],
+              ['vertical', 'Floors & vertical strata'],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setView(id)}
+              aria-pressed={view === id}
+              className={`rounded px-2.5 py-1 ${
+                view === id ? 'bg-accent text-accent-fg' : 'text-muted hover:text-fg'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
         <span className="text-xs text-muted">
-          {shown} of {EXTRACTIONS.length} candidate footprints proposed
+          {view === 'footprints'
+            ? `${shown} of ${EXTRACTIONS.length} candidate footprints proposed`
+            : `${STRATA_PROPOSALS.length} candidate volumes in the focus building's column`}
         </span>
       </div>
 
-      <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[1fr_300px]">
+      {view === 'vertical' && <DelineationPanel />}
+
+      <div className={`grid min-h-0 flex-1 gap-4 lg:grid-cols-[1fr_300px] ${view === 'vertical' ? 'hidden' : ''}`}>
         {/* proposal canvas */}
         <div className="relative overflow-hidden rounded-lg border border-border bg-surface">
           <svg
@@ -140,7 +166,7 @@ export default function ExtractionStage() {
                 {sel.confidence.toFixed(2)}
               </span>
               <span
-                className="text-xs font-semibold uppercase"
+                className="text-xs font-semibold"
                 style={{ color: confidenceBand(sel.confidence).color }}
               >
                 {confidenceBand(sel.confidence).label} confidence
@@ -149,7 +175,7 @@ export default function ExtractionStage() {
           </div>
 
           <div className="rounded-md border border-border bg-surface-2 p-3">
-            <p className="text-[10px] font-semibold uppercase tracking-wide text-muted">
+            <p className="text-[10px] font-semibold text-muted">
               Why this score
             </p>
             <p className="mt-1 text-sm leading-relaxed">{sel.reason}</p>

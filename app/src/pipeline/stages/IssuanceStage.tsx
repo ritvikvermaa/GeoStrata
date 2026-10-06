@@ -8,7 +8,10 @@ import {
   FOCUS_FOOTPRINT,
   ISSUED_FLOORS,
   ISSUED_PARCEL,
+  ISSUED_VOLUMES,
 } from '../pipelineData'
+import { mintUlpin } from '../../lib/ulpin'
+import UlpinAnatomy from '../../components/UlpinAnatomy'
 import {
   IconArrowRight,
   IconBuilding,
@@ -21,7 +24,7 @@ const CX = 17
 const CZ = 13
 const MINT_STEPS = [
   'Writing sealed geometry to the parcel store',
-  'Allocating permanent 3D ULPIN',
+  'Allocating permanent 3D ULPINs (parcel, floors, basement, easement)',
   'Linking legacy record ULP-DEL-114-116',
   'Publishing to the 3D viewer',
 ]
@@ -232,13 +235,16 @@ export default function IssuanceStage() {
       {/* record */}
       <div className="flex w-full shrink-0 flex-col gap-3 overflow-y-auto lg:w-[360px]">
         <div className="rounded-lg border border-accent/40 bg-accent/5 p-4">
-          <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-accent">
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-accent">
             <IconCheck className="h-4 w-4" />
             Permanent 3D ULPIN issued
           </div>
           <p className="mt-1.5 font-mono text-lg font-bold tracking-tight">
             {ISSUED_PARCEL.ulpin}
           </p>
+          <div className="mt-3">
+            <UlpinAnatomy ulpin={ISSUED_PARCEL.ulpin} />
+          </div>
           <dl className="mt-2 space-y-0.5 text-xs">
             <Kv k="Legacy record" v={ISSUED_PARCEL.legacyUlpin} />
             <Kv k="CRS" v={ISSUED_PARCEL.crs} />
@@ -260,7 +266,7 @@ export default function IssuanceStage() {
               <Kv k="Owner" v={ISSUED_PARCEL.owner} />
             </dl>
 
-            <p className="mt-3 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-muted">
+            <p className="mt-3 flex items-center gap-1.5 text-[10px] font-semibold text-muted">
               <IconUser className="h-3.5 w-3.5" /> Rights
             </p>
             <div className="mt-1 flex flex-wrap gap-1.5">
@@ -271,7 +277,7 @@ export default function IssuanceStage() {
               ))}
             </div>
 
-            <p className="mt-2.5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-muted">
+            <p className="mt-2.5 flex items-center gap-1.5 text-[10px] font-semibold text-muted">
               <IconShield className="h-3.5 w-3.5" /> Restrictions
             </p>
             <div className="mt-1 flex flex-wrap gap-1.5">
@@ -281,6 +287,19 @@ export default function IssuanceStage() {
                 </span>
               ))}
             </div>
+
+            <p className="mt-3 text-[10px] font-semibold text-muted">
+              Other volumes in this column
+            </p>
+            <ul className="mt-1 space-y-1">
+              {ISSUED_VOLUMES.map((v) => (
+                <li key={v.ulpin} className="rounded-sm border border-border px-2 py-1 text-[11px]">
+                  <span className="font-medium">{v.label}</span>
+                  <span className="ml-1.5 text-muted">{v.extent}</span>
+                  <span className="block font-mono text-[10px] text-muted">{v.ulpin}</span>
+                </li>
+              ))}
+            </ul>
 
             <ul className="mt-3 space-y-1 border-t border-border pt-2 text-[11px] text-muted">
               {ISSUED_PARCEL.notes.map((n) => (
@@ -297,7 +316,10 @@ export default function IssuanceStage() {
               <Kv k="Use" v={floorInfo.use} />
               <Kv k="Units" v={String(floorInfo.units)} />
               <Kv k="Area" v={`${floorInfo.areaSqm} m²`} />
-              <Kv k="ULPIN" v={`${ISSUED_PARCEL.ulpin}·F${floorInfo.floor}`} />
+              <Kv
+                k="3D ULPIN"
+                v={mintUlpin({ city: 'DEL', zone: '114', plot: 116, stratum: 'F', level: floorInfo.floor })}
+              />
             </dl>
             <button
               type="button"

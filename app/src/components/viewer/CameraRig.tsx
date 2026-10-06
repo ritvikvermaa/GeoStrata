@@ -65,15 +65,19 @@ export default function CameraRig({ parcel, focusNonce, flatFocus }: Props) {
         flatFocus.z + span * 1.0,
       )
     } else if (parcel && parcel.locator_code !== 'T') {
-      const { footprint: b, building } = parcel
+      const { footprint: b, building, vertical_extent: ext } = parcel
       const height = building ? building.floors * building.floorHeight : 4
-      const span = Math.min(Math.max(b.width, b.depth, height), 46) + 26
+      // frame the whole vertical envelope, so buried and floating volumes centre correctly
+      const top = Math.max(height, ext.z_max)
+      const bottom = Math.min(0, ext.z_min)
+      const midY = bottom < 0 || ext.z_min > 0 ? (top + bottom) / 2 : top * 0.45
+      const span = Math.min(Math.max(b.width, b.depth, top - bottom), 46) + 26
       frame(
         b.x,
-        height * 0.45,
+        midY,
         b.z,
         b.x + span * 0.9,
-        height * 0.6 + span * 0.7,
+        Math.max(midY, 0) * 0.6 + span * 0.7,
         b.z + span * 1.05,
       )
     } else {

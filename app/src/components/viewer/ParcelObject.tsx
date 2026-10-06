@@ -52,29 +52,69 @@ export default function ParcelObject({
     g.position.y += (target - g.position.y) * 0.15
   })
 
+  // volumetric parcels (basement / utility corridor / air-rights) are floating or buried
+  // boxes spanning their vertical_extent — not a slab-plus-floors building
+  const ext = parcel.vertical_extent
+  const isVolume = !building && (parcel.stratum === 'B' || parcel.stratum === 'U' || parcel.stratum === 'A')
+
   const baseOpacity = dimmed ? 0.16 : 1
   const slabColor = category === 'green' ? '#2f9e58' : category === 'infra' ? '#475569' : color
   const slabOpacity = baseOpacity * (building ? 0.42 : 0.85)
   const anyFlat = selected && selectedFlat != null
 
+  const groupProps = {
+    position: [f.x, 0, f.z] as [number, number, number],
+    rotation: [0, f.rotation ?? 0, 0] as [number, number, number],
+    onClick: (e: { stopPropagation: () => void }) => {
+      e.stopPropagation()
+      onSelect(parcel.ulpin)
+    },
+    onPointerOver: (e: { stopPropagation: () => void }) => {
+      e.stopPropagation()
+      onHover(parcel.ulpin)
+    },
+    onPointerOut: (e: { stopPropagation: () => void }) => {
+      e.stopPropagation()
+      onHover(null)
+    },
+  }
+
+  if (isVolume) {
+    const h = ext.z_max - ext.z_min
+    const mid = (ext.z_min + ext.z_max) / 2
+    const opacity = dimmed ? 0.08 : selected ? 0.66 : hovered ? 0.55 : 0.42
+    return (
+      <group ref={group} {...groupProps}>
+        <mesh position={[0, mid, 0]} renderOrder={5}>
+          <boxGeometry args={[f.width, h, f.depth]} />
+          <meshStandardMaterial
+            color={color}
+            transparent
+            depthWrite={false}
+            opacity={opacity}
+            emissive={selected ? accent : color}
+            emissiveIntensity={selected ? 0.35 : 0.12}
+            roughness={0.2}
+          />
+          <Edges threshold={15}>
+            <lineBasicMaterial
+              color={selected ? accent : color}
+              transparent
+              opacity={dimmed ? 0.12 : 0.9}
+            />
+          </Edges>
+        </mesh>
+        {/* datum trace — where this volume meets the ground plane */}
+        <mesh position={[0, 0.03, 0]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={4}>
+          <planeGeometry args={[f.width, f.depth]} />
+          <meshBasicMaterial color={color} transparent opacity={dimmed ? 0.03 : 0.12} depthWrite={false} />
+        </mesh>
+      </group>
+    )
+  }
+
   return (
-    <group
-      ref={group}
-      position={[f.x, 0, f.z]}
-      rotation={[0, f.rotation ?? 0, 0]}
-      onClick={(e) => {
-        e.stopPropagation()
-        onSelect(parcel.ulpin)
-      }}
-      onPointerOver={(e) => {
-        e.stopPropagation()
-        onHover(parcel.ulpin)
-      }}
-      onPointerOut={(e) => {
-        e.stopPropagation()
-        onHover(null)
-      }}
-    >
+    <group ref={group} {...groupProps}>
       {/* footprint slab */}
       <mesh position={[0, 0.06, 0]} receiveShadow renderOrder={0}>
         <boxGeometry args={[f.width, 0.12, f.depth]} />

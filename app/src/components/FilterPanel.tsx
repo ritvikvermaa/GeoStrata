@@ -7,7 +7,7 @@ import { IconChevron } from '../lib/icons'
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div className="border-b border-border px-4 py-4 last:border-b-0">
-      <h3 className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted">{title}</h3>
+      <h3 className="mb-3 text-xs font-semibold text-muted">{title}</h3>
       {children}
     </div>
   )

@@ -1,43 +1,42 @@
-@import url('https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600&family=Fira+Sans:wght@300;400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Anton&display=swap');
 
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 /* ------------------------------------------------------------------ *
- * Design tokens — DESIGN_SYSTEM.md + ui-ux-pro-max "Swiss / Minimal"
- * Light theme only. Channels are space-separated RGB so Tailwind can
- * apply <alpha-value>.
+ * Design tokens — "section drawing": drafting paper, ink, one tracing
+ * teal. Strata colours for the data live in lib/legend.ts.
+ * Channels are space-separated RGB so Tailwind can apply <alpha-value>.
  * ------------------------------------------------------------------ */
 :root {
   color-scheme: light;
 
-  --c-primary: 15 23 42; /* slate-900 */
-  --c-primary-fg: 255 255 255;
-  --c-accent: 37 99 235; /* blue-600 */
-  --c-accent-fg: 255 255 255;
+  --c-primary: 24 38 47; /* ink */
+  --c-primary-fg: 250 251 248;
+  --c-accent: 11 107 111; /* tracing teal */
+  --c-accent-fg: 250 251 248;
 
-  --c-bg: 248 250 252; /* slate-50 */
-  --c-surface: 255 255 255;
-  --c-surface-2: 241 245 249; /* slate-100 */
-  --c-fg: 15 23 42;
-  --c-muted: 100 116 139; /* slate-500 */
-  --c-border: 226 232 240; /* slate-200 */
+  --c-bg: 237 239 234; /* drafting paper */
+  --c-surface: 250 251 248; /* panel */
+  --c-surface-2: 228 232 226; /* recessed */
+  --c-fg: 24 38 47;
+  --c-muted: 91 107 114;
+  --c-border: 200 206 200; /* rule */
 
-  --c-success: 16 185 129;
-  --c-warning: 234 179 8;
-  --c-danger: 239 68 68;
+  --c-success: 21 128 61;
+  --c-warning: 161 98 7;
+  --c-danger: 190 32 40;
 
   /* 3D scene */
-  --scene-bg: #eef2f7;
-  --scene-fog: #e2e8f0;
-  --scene-ground: #dbe2ea;
-  --scene-grid: #c2cdd9;
-  --scene-accent: #2563eb;
-  --scene-road: #9ea8b4;
+  --scene-bg: #e6e9e3;
+  --scene-fog: #dde1da;
+  --scene-ground: #d5dad2;
+  --scene-grid: #bcc4bb;
+  --scene-accent: #0b6b6f;
+  --scene-road: #9aa39c;
   --scene-path: #d8cdb8;
 }
-
 
 html,
 body,
@@ -49,8 +48,35 @@ body {
   margin: 0;
   background: rgb(var(--c-bg));
   color: rgb(var(--c-fg));
-  font-family: 'Fira Sans', system-ui, sans-serif;
+  font-family: 'Barlow', system-ui, sans-serif;
+  font-size: 15px;
   -webkit-font-smoothing: antialiased;
+  font-variant-numeric: tabular-nums;
+}
+
+/* engineering-lettering headings: condensed, tight, never all-caps */
+h1,
+h2,
+h3 {
+  font-family: 'Barlow Condensed', 'Barlow', system-ui, sans-serif;
+  letter-spacing: 0;
+}
+
+/* elevations, ULPINs, coordinates */
+code,
+.font-mono {
+  font-family: 'IBM Plex Mono', ui-monospace, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+input[type="checkbox"],
+input[type="radio"] {
+  accent-color: rgb(var(--c-accent));
+}
+
+:focus-visible {
+  outline: 2px solid rgb(var(--c-accent));
+  outline-offset: 2px;
 }
 
 /* Respect reduced motion globally */
@@ -66,19 +92,19 @@ body {
 
 @layer components {
   .panel {
-    @apply rounded-md border border-border bg-surface shadow-panel;
+    @apply rounded-md border border-border bg-surface;
   }
   .btn {
     @apply inline-flex items-center justify-center gap-2 rounded-sm border border-transparent
-      px-3 py-2 text-sm font-medium transition-colors duration-200
+      px-3 py-2 text-sm font-medium transition-colors duration-150
       focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent
       focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:opacity-50;
   }
   .btn-primary {
-    @apply btn bg-accent text-accent-fg hover:brightness-110;
+    @apply btn bg-primary text-primary-fg hover:bg-accent;
   }
   .btn-ghost {
-    @apply btn border-border bg-surface text-fg hover:bg-surface-2;
+    @apply btn border-border bg-surface text-fg hover:border-fg/40 hover:bg-surface;
   }
   .field {
     @apply w-full rounded-sm border border-border bg-surface px-3 py-2 text-sm text-fg
@@ -86,10 +112,10 @@ body {
       focus-visible:ring-accent;
   }
   .chip {
-    @apply inline-flex items-center gap-1 rounded-full border border-border bg-surface-2
-      px-2.5 py-0.5 text-xs font-medium text-fg;
+    @apply inline-flex items-center gap-1 rounded-sm border border-border bg-surface-2
+      px-2 py-0.5 text-xs font-medium text-fg;
   }
   .kbd {
-    @apply rounded border border-border bg-surface-2 px-1.5 py-0.5 font-mono text-[11px] text-muted;
+    @apply rounded-sm border border-border bg-surface-2 px-1.5 py-0.5 font-mono text-[11px] text-muted;
   }
 }

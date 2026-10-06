@@ -7,7 +7,12 @@
  * swapping in a real backend requires no viewer changes.
  */
 
-import type { LocatorCode, Owner, Unit } from '../types'
+import type { LocatorCode, Owner, Stratum, Unit, VerticalExtent } from '../types'
+import { mintUlpin } from '../lib/ulpin.js'
+
+/** mint a 3D ULPIN inside the sample city (DEL, zone 000) */
+const U = (plot: number, stratum: Stratum = 'G', level = 0) =>
+  mintUlpin({ city: 'DEL', zone: '000', plot, stratum, level })
 
 export interface Footprint {
   /** centre of the footprint on the ground plane, metres from scene origin */
@@ -43,9 +48,26 @@ export interface MockParcel {
   tileset_id: string
   footprint: Footprint
   /** category drives the colour ramp in the viewer + legend */
-  category: 'residential' | 'commercial' | 'mixed' | 'civic' | 'green' | 'infra' | 'vacant'
+  category:
+    | 'residential'
+    | 'commercial'
+    | 'mixed'
+    | 'civic'
+    | 'green'
+    | 'infra'
+    | 'vacant'
+    | 'subsurface'
+    | 'airspace'
   building?: BuildingInfo
+  /** which vertical slice this 3D ULPIN identifies (G unless stated in the raw entry) */
+  stratum: Stratum
+  /** vertical envelope in metres vs. local ground; for G parcels: 0 → roof of any building */
+  vertical_extent: VerticalExtent
 }
+
+/** raw entries may omit the derived vertical fields */
+type BaseParcel = Omit<MockParcel, 'stratum' | 'vertical_extent'> &
+  Partial<Pick<MockParcel, 'stratum' | 'vertical_extent'>>
 
 export const LOCATOR_LABELS: Record<LocatorCode, string> = {
   A: 'Administrative parcel',
@@ -64,6 +86,8 @@ export const CATEGORY_LABELS: Record<MockParcel['category'], string> = {
   green: 'Green / open space',
   infra: 'Infrastructure',
   vacant: 'Vacant land',
+  subsurface: 'Subsurface volume',
+  airspace: 'Air-rights volume',
 }
 
 export const owners: Record<string, Owner> = {
@@ -114,18 +138,29 @@ export const owners: Record<string, Owner> = {
     type: 'organization',
     contact: { email: 'office@southgate-collective.example', phone: '+91 11 4172 8800' },
   },
+  'own-509': {
+    id: 'own-509',
+    name: 'Delhi Jal Board',
+    type: 'organization',
+    contact: { address: 'Varunalaya, Karol Bagh, New Delhi', phone: '+91 11 2354 0000' },
+  },
 }
 
 /** the sector street network — selectable in the viewer, but not a real-estate parcel */
-export const ROAD_NETWORK_ULPIN = 'ULP-DEL-SEC-ROADS'
+export const ROAD_NETWORK_ULPIN = U(900, 'T')
 
 /** the metro line — rendered with its own tunnel / viaduct geometry, not a flat slab */
-export const METRO_ULPIN = 'ULP-DEL-000-006'
+export const METRO_ULPIN = U(6, 'T')
 
-export const parcels: MockParcel[] = [
+/** the volumetric parcels that sit above / below the surface parcels */
+export const BASEMENT_ULPIN = U(1, 'B', 1)
+export const UTILITY_ULPIN = U(901, 'U', 1)
+export const AIRRIGHTS_ULPIN = U(4, 'A', 1)
+
+const baseParcels: BaseParcel[] = [
   {
-    ulpin: 'ULP-DEL-000-001',
-    parent_ulpin: 'ULP-DEL-000-100',
+    ulpin: U(1),
+    parent_ulpin: U(100),
     locator_code: 'A',
     level: 3,
     owner: owners['own-501'],
@@ -141,8 +176,8 @@ export const parcels: MockParcel[] = [
     building: { building_id: 'bld-001', floors: 12, floorHeight: 3.2, baseFloor: 1 },
   },
   {
-    ulpin: 'ULP-DEL-000-002',
-    parent_ulpin: 'ULP-DEL-000-100',
+    ulpin: U(2),
+    parent_ulpin: U(100),
     locator_code: 'A',
     level: 3,
     owner: owners['own-501'],
@@ -158,7 +193,7 @@ export const parcels: MockParcel[] = [
     building: { building_id: 'bld-002', floors: 8, floorHeight: 3.2, baseFloor: 1 },
   },
   {
-    ulpin: 'ULP-DEL-000-003',
+    ulpin: U(3),
     parent_ulpin: null,
     locator_code: 'S',
     level: 2,
@@ -174,7 +209,7 @@ export const parcels: MockParcel[] = [
     category: 'green',
   },
   {
-    ulpin: 'ULP-DEL-000-004',
+    ulpin: U(4),
     parent_ulpin: null,
     locator_code: 'R',
     level: 3,
@@ -191,7 +226,7 @@ export const parcels: MockParcel[] = [
     building: { building_id: 'bld-004', floors: 3, floorHeight: 3.8, baseFloor: 1 },
   },
   {
-    ulpin: 'ULP-DEL-000-005',
+    ulpin: U(5),
     parent_ulpin: null,
     locator_code: 'P',
     level: 3,
@@ -222,9 +257,12 @@ export const parcels: MockParcel[] = [
     tileset_id: 'tileset-001',
     footprint: { x: 0, z: 43, width: 92, depth: 4 },
     category: 'infra',
+    // one corridor parcel spanning both the buried tunnel and the elevated viaduct
+    stratum: 'T',
+    vertical_extent: { z_min: -8, z_max: 10, reference: 'surface' },
   },
   {
-    ulpin: 'ULP-DEL-000-007',
+    ulpin: U(7),
     parent_ulpin: null,
     locator_code: 'P',
     level: 3,
@@ -240,7 +278,7 @@ export const parcels: MockParcel[] = [
     category: 'vacant',
   },
   {
-    ulpin: 'ULP-DEL-000-008',
+    ulpin: U(8),
     parent_ulpin: null,
     locator_code: 'P',
     level: 3,
@@ -257,7 +295,7 @@ export const parcels: MockParcel[] = [
     building: { building_id: 'bld-008', floors: 5, floorHeight: 4.2, baseFloor: 1 },
   },
   {
-    ulpin: 'ULP-DEL-000-009',
+    ulpin: U(9),
     parent_ulpin: null,
     locator_code: 'A',
     level: 3,
@@ -274,7 +312,7 @@ export const parcels: MockParcel[] = [
     building: { building_id: 'bld-009', floors: 4, floorHeight: 4.2, baseFloor: 1 },
   },
   {
-    ulpin: 'ULP-DEL-000-010',
+    ulpin: U(10),
     parent_ulpin: null,
     locator_code: 'P',
     level: 3,
@@ -305,8 +343,95 @@ export const parcels: MockParcel[] = [
     tileset_id: 'tileset-001',
     footprint: { x: 0, z: 0, width: 0, depth: 0 },
     category: 'infra',
+    stratum: 'T',
+    vertical_extent: { z_min: 0, z_max: 6.2, reference: 'surface' }, // street level → flyover decks
+  },
+
+  /* ---------------------------------------------------------------- volumetric parcels */
+
+  {
+    ulpin: BASEMENT_ULPIN,
+    parent_ulpin: U(1),
+    locator_code: 'P',
+    level: 4,
+    owner: owners['own-501'],
+    rights: ['ownership', 'parking-allocation', 'strata-subdivision'],
+    restrictions: ['no-habitable-use', 'fire-egress-clearance', 'no-surface-build-over-ramp'],
+    geometry_ref: 'geom-1011',
+    display_name: 'Meridian Block A — Basement Parking (B1–B2)',
+    address: '1 Rajpath Avenue, New Delhi — two basement levels',
+    centroid: { lat: 28.6139, lon: 77.209 },
+    tileset_id: 'tileset-001',
+    footprint: { x: -32, z: -32, width: 24, depth: 26 },
+    category: 'subsurface',
+    stratum: 'B',
+    vertical_extent: { z_min: -7, z_max: 0, reference: 'surface' },
+  },
+  {
+    ulpin: UTILITY_ULPIN,
+    parent_ulpin: null,
+    locator_code: 'U',
+    level: 3,
+    owner: owners['own-509'],
+    rights: ['operational-easement', 'maintenance-access'],
+    restrictions: ['no-excavation-without-permit', 'no-foundation-loading', 'call-before-you-dig'],
+    geometry_ref: 'geom-1012',
+    display_name: 'Sector Utility Corridor — Water Main & Power Duct',
+    address: 'Under the E–W avenue, 1.2–3.4 m below grade',
+    centroid: { lat: 28.6141, lon: 77.2094 },
+    tileset_id: 'tileset-001',
+    footprint: { x: 0, z: -16, width: 98, depth: 3 },
+    category: 'subsurface',
+    stratum: 'U',
+    vertical_extent: { z_min: -3.4, z_max: -1.2, reference: 'surface' },
+  },
+  {
+    ulpin: AIRRIGHTS_ULPIN,
+    parent_ulpin: U(4),
+    locator_code: 'P',
+    level: 4,
+    owner: owners['own-504'],
+    rights: ['air-rights', 'transferable-development-rights'],
+    restrictions: ['no-load-on-heritage-structure', 'height-cap-36m', 'heritage-view-cone'],
+    geometry_ref: 'geom-1013',
+    display_name: '17 Sansad Marg — Air-Rights Volume (12–36 m)',
+    address: 'Airspace above 17 Sansad Marg, New Delhi',
+    centroid: { lat: 28.6152, lon: 77.2075 },
+    tileset_id: 'tileset-001',
+    footprint: { x: 0, z: -33, width: 16, depth: 14 },
+    category: 'airspace',
+    stratum: 'A',
+    vertical_extent: { z_min: 12, z_max: 36, reference: 'surface' },
   },
 ]
+
+const round1 = (n: number) => Math.round(n * 10) / 10
+
+/** fill in the derived vertical fields: ground parcels span 0 → roof of any building on them */
+export const parcels: MockParcel[] = baseParcels.map((p) => ({
+  ...p,
+  stratum: p.stratum ?? 'G',
+  vertical_extent: p.vertical_extent ?? {
+    z_min: 0,
+    z_max: p.building ? round1(p.building.floors * p.building.floorHeight) : 0,
+    reference: 'surface',
+  },
+}))
+
+/**
+ * Every volume in one plot's vertical column — the surface parcel plus whatever is
+ * stacked above (air-rights) and below (basement, utilities) it. Ordered top → bottom.
+ * Volumes are linked through parent_ulpin; standalone parcels form a column of one.
+ */
+export function columnOf(ulpin: string): { root: MockParcel; volumes: MockParcel[] } | null {
+  const self = parcels.find((p) => p.ulpin === ulpin)
+  if (!self) return null
+  const root = parcels.find((p) => p.ulpin === self.parent_ulpin) ?? self
+  const volumes = parcels
+    .filter((p) => p.ulpin === root.ulpin || p.parent_ulpin === root.ulpin)
+    .sort((a, b) => b.vertical_extent.z_max - a.vertical_extent.z_max)
+  return { root, volumes }
+}
 
 /** Deterministic per-building unit tables (GET /buildings/{id}/units). */
 function makeUnits(

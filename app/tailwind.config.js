@@ -19,16 +19,17 @@ export default {
         danger: 'rgb(var(--c-danger) / <alpha-value>)',
       },
       fontFamily: {
-        sans: ['"Fira Sans"', 'system-ui', 'sans-serif'],
-        mono: ['"Fira Code"', 'ui-monospace', 'Menlo', 'monospace'],
+        sans: ['Barlow', 'system-ui', 'sans-serif'],
+        display: ['"Barlow Condensed"', 'Barlow', 'system-ui', 'sans-serif'],
+        mono: ['"IBM Plex Mono"', 'ui-monospace', 'Menlo', 'monospace'],
       },
       borderRadius: {
-        sm: '6px',
-        md: '10px',
-        lg: '14px',
+        sm: '3px',
+        md: '4px',
+        lg: '6px',
       },
       boxShadow: {
-        panel: '0 1px 2px rgb(15 23 42 / 0.04), 0 8px 24px -8px rgb(15 23 42 / 0.12)',
+        panel: '0 1px 0 rgb(24 38 47 / 0.05), 0 6px 16px -10px rgb(24 38 47 / 0.28)',
       },
     },
   },

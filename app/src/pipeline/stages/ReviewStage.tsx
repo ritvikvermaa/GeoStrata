@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { usePipeline } from '../pipelineStore'
-import { DISCREPANCIES, type Discrepancy } from '../pipelineData'
+import { DISCREPANCIES, TOPOLOGY_CHECKS, type Discrepancy } from '../pipelineData'
 import { IconAlert, IconCheck, IconShield, IconUser } from '../../lib/icons'
 
 const KIND_META = {
@@ -96,6 +96,58 @@ function DeltaView({ d }: { d: Discrepancy }) {
   )
 }
 
+/** Deterministic topology validation of the reconstructed column; flags clear as review items resolve. */
+function TopologyPanel({ resolved }: { resolved: Set<string> }) {
+  const rows = TOPOLOGY_CHECKS.map((c) => {
+    const cleared = c.status === 'flag' && c.linkedDiscrepancy ? resolved.has(c.linkedDiscrepancy) : false
+    const state: 'pass' | 'cleared' | 'flag' | 'info' =
+      c.status === 'flag' ? (cleared ? 'cleared' : 'flag') : c.status
+    return { c, state }
+  })
+  const open = rows.filter((r) => r.state === 'flag').length
+  const style = {
+    pass: { color: '#10b981', label: 'pass' },
+    cleared: { color: '#10b981', label: 'cleared by review' },
+    flag: { color: '#ef4444', label: 'flagged' },
+    info: { color: '#64748b', label: 'note' },
+  } as const
+
+  return (
+    <div className="rounded-md border border-border bg-surface p-3">
+      <h3 className="flex items-center gap-2 text-sm font-semibold">
+        <IconShield className="h-4 w-4 text-accent" />
+        Topology validation
+        <span
+          className="chip py-0 text-[10px]"
+          style={{ color: open ? '#ef4444' : '#10b981' }}
+        >
+          {open ? `${open} flagged` : 'all clear'}
+        </span>
+      </h3>
+      <ul className="mt-2 space-y-2">
+        {rows.map(({ c, state }) => (
+          <li key={c.id} className="text-xs">
+            <div className="flex items-start gap-1.5">
+              <span
+                className="mt-1 h-2 w-2 shrink-0 rounded-full"
+                style={{ background: style[state].color }}
+              />
+              <span className="font-medium">{c.label}</span>
+              <span
+                className="ml-auto shrink-0 text-[10px] font-semibold"
+                style={{ color: style[state].color }}
+              >
+                {style[state].label}
+              </span>
+            </div>
+            <p className="ml-3.5 mt-0.5 text-muted">{state === 'cleared' ? c.rule : c.detail}</p>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
 export default function ReviewStage() {
   const { resolved, resolve, reviewComplete } = usePipeline()
   const [openId, setOpenId] = useState<string>(DISCREPANCIES[0].id)
@@ -134,7 +186,7 @@ export default function ReviewStage() {
               </div>
               <p className="mt-1 text-xs text-muted">{item.location}</p>
               <span
-                className="mt-1.5 inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase"
+                className="mt-1.5 inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold"
                 style={{ background: `${m.color}1a`, color: m.color }}
               >
                 {done ? 'resolved' : m.label}
@@ -142,6 +194,8 @@ export default function ReviewStage() {
             </button>
           )
         })}
+
+        <TopologyPanel resolved={resolved} />
 
         {reviewComplete && (
           <div className="rounded-md border border-success/50 bg-success/5 p-3 text-xs">
@@ -184,7 +238,7 @@ export default function ReviewStage() {
           <div className="mt-3 grid gap-2 sm:grid-cols-2">
             {d.evidence.map((e) => (
               <div key={e.label} className="rounded-md border border-border bg-surface-2 p-2">
-                <p className="text-[10px] font-semibold uppercase tracking-wide text-muted">
+                <p className="text-[10px] font-semibold text-muted">
                   {e.label}
                 </p>
                 <p className="mt-0.5 text-xs">{e.value}</p>
@@ -193,7 +247,7 @@ export default function ReviewStage() {
           </div>
 
           <div className="mt-3 rounded-md border border-border p-3">
-            <p className="text-[10px] font-semibold uppercase tracking-wide text-muted">
+            <p className="text-[10px] font-semibold text-muted">
               Reviewer action
             </p>
             <p className="mt-1 text-sm">{d.ask}</p>

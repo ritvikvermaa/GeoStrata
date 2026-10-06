@@ -1,9 +1,8 @@
 /**
- * Street + footpath network for the sector, in scene metres.
+ * Street network for the sector, in scene metres.
  *
  * Everything is a flat rectangle laid on the ground plane. Roads form a grid
- * of avenues + a perimeter ring, with short spurs reaching each building;
- * paths are the sidewalks that flank the avenues plus routes through the park.
+ * of avenues + a perimeter ring, with short spurs reaching each building.
  * Kept as plain data so the geometry stays trivial to eyeball against the
  * parcel footprints in mockDb.ts.
  */
@@ -39,39 +38,6 @@ export const ROADS: Rect[] = [
   { cx: -18, cz: 31, w: 9, d: 5 }, // Riverside Podium
   { cx: 0, cz: 22, w: 5, d: 9 }, // Civic Centre
   { cx: 20, cz: 33, w: 8, d: 5 }, // Southgate Residences
-]
-
-// sidewalk offset from an avenue centreline (road half-width 2.5 + verge)
-const SW = 3.6
-
-export const PATHS: Rect[] = [
-  // sidewalks flanking the N–S avenues
-  { cx: -16 - SW, cz: 0, w: 1.5, d: 94 },
-  { cx: -16 + SW, cz: 0, w: 1.5, d: 94 },
-  { cx: 16 - SW, cz: 0, w: 1.5, d: 94 },
-  { cx: 16 + SW, cz: 0, w: 1.5, d: 94 },
-  // sidewalks flanking the E–W avenues
-  { cx: 0, cz: -16 - SW, w: 94, d: 1.5 },
-  { cx: 0, cz: -16 + SW, w: 94, d: 1.5 },
-  { cx: 0, cz: 16 - SW, w: 94, d: 1.5 },
-  { cx: 0, cz: 16 + SW, w: 94, d: 1.5 },
-
-  // park loop + diagonals
-  { cx: 0, cz: -8, w: 17, d: 1.4 },
-  { cx: 0, cz: 8, w: 17, d: 1.4 },
-  { cx: -8, cz: 0, w: 1.4, d: 17 },
-  { cx: 8, cz: 0, w: 1.4, d: 17 },
-  { cx: 0, cz: 0, w: 1.3, d: 25, rot: Math.PI / 4 },
-  { cx: 0, cz: 0, w: 1.3, d: 25, rot: -Math.PI / 4 },
-
-  // building entry walks
-  { cx: -28, cz: -18, w: 1.4, d: 8 }, // Meridian Tower 1
-  { cx: -19, cz: 5, w: 8, d: 1.4 }, // Meridian Tower 2
-  { cx: 32, cz: -20, w: 1.4, d: 8 }, // Commercial Plaza
-  { cx: -21, cz: 34, w: 6, d: 1.4 }, // Riverside Podium
-  { cx: 32, cz: 10, w: 1.4, d: 8 }, // Plot 42
-  { cx: -4, cz: 22, w: 1.4, d: 9 }, // Civic Centre
-  { cx: 20, cz: 33, w: 8, d: 1.4 }, // Southgate Residences
 ]
 
 /* ---------- elevated infrastructure ---------- */

@@ -7,6 +7,9 @@
  * two discrepancy cases, and the ULPIN that gets minted at the end.
  */
 
+import type { Stratum } from '../types'
+import { mintUlpin } from '../lib/ulpin'
+
 export type StageId = 'ingest' | 'extract' | 'geometry' | 'review' | 'issue'
 
 export interface StageMeta {
@@ -34,11 +37,11 @@ export const STAGES: StageMeta[] = [
   {
     id: 'extract',
     n: 2,
-    label: 'AI Extraction',
+    label: 'AI Extraction & Vertical Delineation',
     time: '1:28',
     fidelity: 'live',
     voiceover:
-      "An AI model proposes building footprints and classifications — but it's advisory only. Every output carries a confidence score, and we explain exactly why that score is what it is — not just a number, a reason.",
+      "An AI model proposes building footprints and classifications — but it's advisory only. Every output carries a confidence score, and we explain exactly why that score is what it is — not just a number, a reason. The same models then segment each building floor by floor and propose the vertical strata — basements, utility corridors, airspace — that become separate 3D parcels.",
   },
   {
     id: 'geometry',
@@ -52,7 +55,7 @@ export const STAGES: StageMeta[] = [
   {
     id: 'review',
     n: 4,
-    label: 'Discrepancy Detection & Human Review',
+    label: 'Topology Validation & Human Review',
     time: '2:00',
     fidelity: 'live',
     voiceover:
@@ -328,6 +331,188 @@ export function reconstructFocus(): { floors: FloorSolid[]; rootDigest: string }
   return { floors: out, rootDigest: digest(`focus|root|${area}|${perim}|${verts}|${floors}`) }
 }
 
+/* ------------------------------------------- Vertical delineation (AI, advisory) */
+
+export interface StratumProposal {
+  id: string
+  /** stratum letter + level, as it will appear in the 3D ULPIN */
+  code: string
+  stratum: Stratum
+  label: string
+  /** metres vs. local ground surface */
+  zMin: number
+  zMax: number
+  confidence: number
+  /** which model produced it */
+  method: string
+  reason: string
+}
+
+const FLOOR_H = 3.4
+const FLOOR_CONF = [0.95, 0.94, 0.93, 0.93, 0.9, 0.9, 0.88, 0.66]
+const FLOOR_USE = [
+  'retail arcade',
+  'retail / F&B',
+  'offices',
+  'offices',
+  'serviced apartments',
+  'serviced apartments',
+  'serviced apartments',
+  'amenity deck',
+]
+const r1 = (n: number) => Math.round(n * 10) / 10
+
+/**
+ * What the vertical-delineation models propose for the focus building's column.
+ * Floors come from LiDAR slab / facade-edge segmentation; everything below grade
+ * is inferred (LiDAR cannot see through the ground), so its confidence is lower
+ * and the reason says so.
+ */
+export const STRATA_PROPOSALS: StratumProposal[] = [
+  {
+    id: 'v-air',
+    code: 'A01',
+    stratum: 'A',
+    label: 'Unassigned airspace under the height cap',
+    zMin: 27.2,
+    zMax: 30,
+    confidence: 0.58,
+    method: 'Vertical parcel delineation',
+    reason:
+      'Gap between the roof and the 30 m height cap. No air-rights instrument found in the registry, so it is only a candidate volume — a reviewer decides whether it is worth its own ULPIN.',
+  },
+  ...Array.from(
+    { length: 8 },
+    (_, i): StratumProposal => ({
+      id: `v-f${i + 1}`,
+      code: `F${String(i + 1).padStart(2, '0')}`,
+      stratum: 'F',
+      label: `Floor ${i + 1} — ${FLOOR_USE[i]}`,
+      zMin: r1(i * FLOOR_H),
+      zMax: r1((i + 1) * FLOOR_H),
+      confidence: FLOOR_CONF[i],
+      method: 'Floor segmentation',
+      reason:
+        i === 7
+          ? 'Roof-terrace parapet and plant enclosures blur the top slab edge; slab found at +23.8 m but the amenity-deck boundary is ambiguous.'
+          : `Slab edge detected at +${r1(i * FLOOR_H).toFixed(1)} m in the façade point cloud and matched to the sanctioned section drawing (± 40 mm).`,
+    }),
+  ),
+  {
+    id: 'v-g',
+    code: 'G00',
+    stratum: 'G',
+    label: 'Ground parcel & building envelope',
+    zMin: 0,
+    zMax: 27.2,
+    confidence: 0.61,
+    method: 'Building extraction',
+    reason:
+      'Footprint carried forward from the extraction step — the atrium overlap keeps this below the high-confidence band.',
+  },
+  {
+    id: 'v-u',
+    code: 'U01',
+    stratum: 'U',
+    label: 'Water-main corridor (400 mm trunk)',
+    zMin: -2.5,
+    zMax: -1.7,
+    confidence: 0.83,
+    method: 'Vertical parcel delineation',
+    reason:
+      'GPR hyperbola at 2.1 m depth agrees with the utility as-built drawing; the corridor cuts under the south-west footing.',
+  },
+  {
+    id: 'v-b1',
+    code: 'B01',
+    stratum: 'B',
+    label: 'Basement −1 — parking',
+    zMin: -3.4,
+    zMax: 0,
+    confidence: 0.71,
+    method: 'Vertical parcel delineation',
+    reason:
+      'LiDAR cannot see below grade. Inferred from the basement ramp in the drone ortho plus the sanctioned basement plan (georeferenced, 4 GCPs).',
+  },
+]
+
+/* ------------------------------------------------------- Topology validation */
+
+export type TopologyStatus = 'pass' | 'flag' | 'info'
+
+export interface TopologyCheck {
+  id: string
+  label: string
+  rule: string
+  /** static outcome — unless linked to a review-queue item, which clears it once resolved */
+  status: TopologyStatus
+  detail: string
+  /** the discrepancy that must be resolved before this check is considered clear */
+  linkedDiscrepancy?: string
+}
+
+export const TOPOLOGY_CHECKS: TopologyCheck[] = [
+  {
+    id: 't-watertight',
+    label: 'Closed, watertight solids',
+    rule: 'Every volume is a closed 2-manifold with no open edges.',
+    status: 'pass',
+    detail: '10/10 solids closed (8 floors, envelope, basement).',
+  },
+  {
+    id: 't-rings',
+    label: 'Valid rings, no self-intersection',
+    rule: 'Footprint rings are simple and correctly wound; the atrium hole lies inside the outline.',
+    status: 'pass',
+    detail: 'Outline + atrium void valid on all floors.',
+  },
+  {
+    id: 't-stack',
+    label: 'Floors stack without gaps or overlaps',
+    rule: 'Each slab’s top face coincides with the next floor’s bottom face (5 mm tolerance).',
+    status: 'pass',
+    detail: 'Max vertical seam 2 mm across 7 floor joints.',
+  },
+  {
+    id: 't-contain',
+    label: 'Correct nesting: unit ⊂ floor ⊂ building ⊂ column',
+    rule: 'No child volume escapes its parent’s footprint or vertical extent.',
+    status: 'pass',
+    detail: 'All units contained; basement footprint inside the plot boundary.',
+  },
+  {
+    id: 't-column',
+    label: 'No overlap between separately-owned volumes',
+    rule: 'Two parcels may only share space where a registered right (easement, servitude) says so.',
+    status: 'flag',
+    detail:
+      'Water-main corridor U01 intersects the south-west footing by 4.4 m² — needs an easement record.',
+    linkedDiscrepancy: 'd-utility',
+  },
+  {
+    id: 't-adjoin',
+    label: 'No double claims along shared boundaries',
+    rule: 'Reconstructed faces must agree with the recorded boundary of every neighbouring parcel.',
+    status: 'flag',
+    detail: 'Eastern face sits 0.82 m over the 2019 line — also claimed by the neighbouring parcel.',
+    linkedDiscrepancy: 'd-east-edge',
+  },
+  {
+    id: 't-datum',
+    label: 'One vertical datum across every stratum',
+    rule: 'All z-values reference EGM2008 via the DEM, so basement and roof share one datum.',
+    status: 'pass',
+    detail: 'Residual 27 mm (V) — within budget.',
+  },
+  {
+    id: 't-air',
+    label: 'Airspace accounted for',
+    rule: 'Space between the roof and the height cap is either its own volume or explicitly unassigned.',
+    status: 'info',
+    detail: '2.8 m band (27.2–30 m) left unassigned — no air-rights instrument on record.',
+  },
+]
+
 /* --------------------------------------------------------- Discrepancy cases */
 
 export type DiscrepancyKind = 'ownership-conflict' | 'legal-restriction'
@@ -370,7 +555,7 @@ export const DISCREPANCIES: Discrepancy[] = [
     id: 'd-east-edge',
     title: 'Eastern boundary offset',
     kind: 'ownership-conflict',
-    location: 'Eastern edge, full height — adjoining parcel ULP-DEL-114-118',
+    location: 'Eastern edge, full height — adjoining parcel UL3D-DEL-114-118-G00-Y',
     delta: '0.82 m outward vs. the 2019 cadastral record',
     overlapSqm: 21.3,
     recorded: REC_OUTLINE,
@@ -391,7 +576,7 @@ export const DISCREPANCIES: Discrepancy[] = [
     evidence: [
       { label: 'Reconstructed geometry', value: 'RMSE 18 mm · watertight · 8/8 floors agree' },
       { label: 'Cadastral record', value: 'Survey 2019 · plane-table · declared ±0.30 m' },
-      { label: 'Neighbour title', value: 'ULP-DEL-114-118 · deed boundary coincident with 2019 line' },
+      { label: 'Neighbour title', value: 'UL3D-DEL-114-118-G00-Y · deed boundary coincident with 2019 line' },
       { label: 'Aerial check', value: '2024 ortho supports the reconstructed wall position' },
     ],
     ask: 'Confirm the conflict and route to the Survey & Settlement officer for adjudication. No boundary is written until it is resolved.',
@@ -436,7 +621,7 @@ export const DISCREPANCIES: Discrepancy[] = [
 /* ---------------------------------------------------------------- Issuance */
 
 export const ISSUED_PARCEL = {
-  ulpin: 'UL3D-DEL-2026-000731-B',
+  ulpin: mintUlpin({ city: 'DEL', zone: '114', plot: 116, stratum: 'G', level: 0 }),
   legacyUlpin: 'ULP-DEL-114-116',
   display_name: 'Rajpath Sector — Block B3, Mixed-use',
   address: '14 Sansad Marg service lane, New Delhi',
@@ -458,6 +643,22 @@ export const ISSUED_PARCEL = {
   ],
   issuedAt: '2026-09-04T11:20:00+05:30',
 }
+
+/** the other volumes issued in the same column, each with its own 3D ULPIN */
+export const ISSUED_VOLUMES: { stratum: Stratum; label: string; extent: string; ulpin: string }[] = [
+  {
+    stratum: 'B',
+    label: 'Basement level −1 — parking',
+    extent: '−3.4 → 0 m',
+    ulpin: mintUlpin({ city: 'DEL', zone: '114', plot: 116, stratum: 'B', level: 1 }),
+  },
+  {
+    stratum: 'U',
+    label: 'Water-main easement corridor',
+    extent: '−2.5 → −1.7 m',
+    ulpin: mintUlpin({ city: 'DEL', zone: '114', plot: 116, stratum: 'U', level: 1 }),
+  },
+]
 
 export const ISSUED_FLOORS = [
   { floor: 1, use: 'Retail arcade', units: 6, areaSqm: 764 },

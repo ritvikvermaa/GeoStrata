@@ -11,12 +11,6 @@ import {
 import { useSearchParams } from 'react-router-dom'
 import { parcels, type MockParcel } from '../data/mockDb'
 import type { LocatorCode } from '../types'
-import {
-  loadFlatOverrides,
-  saveFlatOverrides,
-  type FlatOverrides,
-  type FloorRects,
-} from './flats'
 
 export interface FlatSelection {
   buildingId: string
@@ -34,6 +28,8 @@ const ALL_CATEGORIES: Category[] = [
   'green',
   'infra',
   'vacant',
+  'subsurface',
+  'airspace',
 ]
 const ALL_LOCATORS: LocatorCode[] = ['A', 'U', 'S', 'P', 'T', 'R']
 
@@ -48,8 +44,6 @@ interface DashboardState {
   focusNonce: number
   filtersActive: boolean
 
-  /** buildingId → floor → segment spans; empty floor entry = default layout */
-  flatOverrides: FlatOverrides
   /** the flat currently isolated in 3D, if any */
   selectedFlat: FlatSelection | null
 
@@ -63,8 +57,6 @@ interface DashboardState {
   isParcelVisible: (p: MockParcel) => boolean
 
   selectFlat: (f: FlatSelection | null) => void
-  setFloorRects: (buildingId: string, floor: number, rects: FloorRects) => void
-  resetFloorFlats: (buildingId: string, floor: number) => void
 }
 
 const Ctx = createContext<DashboardState | null>(null)
@@ -93,12 +85,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
   )
   const [focusNonce, setFocusNonce] = useState(0)
 
-  const [flatOverrides, setFlatOverrides] = useState<FlatOverrides>(() => loadFlatOverrides())
   const [selectedFlat, setSelectedFlat] = useState<FlatSelection | null>(null)
-
-  useEffect(() => {
-    saveFlatOverrides(flatOverrides)
-  }, [flatOverrides])
 
   const selectedParcel = useMemo(
     () => parcels.find((p) => p.ulpin === selectedUlpin) ?? null,
@@ -173,31 +160,6 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
 
   const focusSelected = useCallback(() => setFocusNonce((n) => n + 1), [])
 
-  const setFloorRects = useCallback(
-    (buildingId: string, floor: number, rects: FloorRects) => {
-      setFlatOverrides((prev) => ({
-        ...prev,
-        [buildingId]: { ...(prev[buildingId] ?? {}), [floor]: rects },
-      }))
-      setSelectedFlat(null)
-    },
-    [],
-  )
-
-  const resetFloorFlats = useCallback((buildingId: string, floor: number) => {
-    setFlatOverrides((prev) => {
-      const forBuilding = prev[buildingId]
-      if (!forBuilding || !(floor in forBuilding)) return prev
-      const nextForBuilding = { ...forBuilding }
-      delete nextForBuilding[floor]
-      const next = { ...prev }
-      if (Object.keys(nextForBuilding).length) next[buildingId] = nextForBuilding
-      else delete next[buildingId]
-      return next
-    })
-    setSelectedFlat(null)
-  }, [])
-
   const selectFlat = useCallback((f: FlatSelection | null) => setSelectedFlat(f), [])
 
   const isParcelVisible = useCallback(
@@ -220,7 +182,6 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
     floorRange,
     focusNonce,
     filtersActive,
-    flatOverrides,
     selectedFlat,
     select,
     setHovered: setHoveredUlpin,
@@ -231,8 +192,6 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
     resetFilters,
     isParcelVisible,
     selectFlat,
-    setFloorRects,
-    resetFloorFlats,
   }
 
   // Clear an invalid ?ulpin= from a shared link

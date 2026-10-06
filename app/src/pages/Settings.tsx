@@ -7,7 +7,8 @@ import { IconCheck, IconInfo } from '../lib/icons'
 const endpoints = [
   ['GET', '/tiles/{tileset_id}/tileset.json', 'Root tileset for the 3D viewer'],
   ['GET', '/parcels/search?query=', 'ULPIN / address / owner autocomplete'],
-  ['GET', '/parcels/{ulpin}', 'Parcel, ownership & rights metadata'],
+  ['GET', '/parcels/{ulpin}', 'Volume, stratum, vertical extent, ownership & rights'],
+  ['GET', '/parcels/{ulpin}/column', 'Every volume stacked over / under one plot'],
   ['GET', '/buildings/{building_id}/units', 'Vertical units for the floor filter'],
   ['GET', '/health', 'Service liveness & version'],
 ]
@@ -15,7 +16,7 @@ const endpoints = [
 function Card({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="panel p-5">
-      <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">{title}</h2>
+      <h2 className="text-sm font-semibold text-muted">{title}</h2>
       <div className="mt-3">{children}</div>
     </section>
   )
@@ -43,7 +44,7 @@ export default function Settings() {
       <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-8 sm:px-6">
         <h1 className="text-2xl font-bold tracking-tight">Settings &amp; about</h1>
         <p className="mt-1 text-sm text-muted">
-          GeoStrata — 3D Cadastral Dashboard prototype. Frontend only, mock data.
+          GeoStrata — 3D ULPIN & vertical property-mapping prototype. Frontend only, mock data.
         </p>
 
         <div className="mt-6 grid gap-4">
@@ -72,7 +73,9 @@ export default function Settings() {
           </Card>
 
           <Card title="Mock dataset">
-            <KV k="Parcels" v={parcels.length} />
+            <KV k="Volumetric parcels" v={parcels.length} />
+            <KV k="Below-ground volumes" v={parcels.filter((p) => p.vertical_extent.z_min < 0).length} />
+            <KV k="Air-rights volumes" v={parcels.filter((p) => p.stratum === 'A').length} />
             <KV k="Buildings" v={buildingCount} />
             <KV k="Vertical units" v={unitCount} />
             <KV k="Tileset" v={<code className="kbd">tileset-001</code>} />

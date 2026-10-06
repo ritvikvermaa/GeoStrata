@@ -80,7 +80,7 @@ function TrackpadControls() {
   return null
 }
 
-function Scene({ colors }: { colors: SceneColors }) {
+function Scene({ colors, xray }: { colors: SceneColors; xray: boolean }) {
   const {
     parcels,
     selectedUlpin,
@@ -89,7 +89,6 @@ function Scene({ colors }: { colors: SceneColors }) {
     floorRange,
     focusNonce,
     focusSelected,
-    flatOverrides,
     selectedFlat,
     select,
     setHovered,
@@ -105,13 +104,12 @@ function Scene({ colors }: { colors: SceneColors }) {
     if (!selectedBuildingId) return null
     const units = buildingUnits[selectedBuildingId] ?? []
     if (!units.length) return null
-    const overrides = flatOverrides[selectedBuildingId] ?? {}
     const layouts = new Map<number, FloorLayout>()
     for (const [floor, floorUnits] of unitsByFloor(units)) {
-      layouts.set(floor, computeFloorLayout(floor, floorUnits, overrides[floor]))
+      layouts.set(floor, computeFloorLayout(floor, floorUnits))
     }
     return layouts
-  }, [selectedBuildingId, flatOverrides])
+  }, [selectedBuildingId])
 
   const activeFlat =
     selectedFlat && selectedFlat.buildingId === selectedBuildingId ? selectedFlat : null
@@ -155,7 +153,7 @@ function Scene({ colors }: { colors: SceneColors }) {
       />
 
       {/* ground — click to deselect; cut open where the metro runs in a cutting */}
-      <Ground color={colors.ground} onDeselect={() => select(null)} />
+      <Ground color={colors.ground} onDeselect={() => select(null)} xray={xray} />
       <Grid
         position={[0, 0.01, 0]}
         args={[400, 400]}
@@ -174,6 +172,7 @@ function Scene({ colors }: { colors: SceneColors }) {
           road={colors.road}
           accent={colors.accent}
           selected={selectedUlpin === ROAD_NETWORK_ULPIN}
+          xray={xray}
           dimmed={selectedUlpin !== null && selectedUlpin !== ROAD_NETWORK_ULPIN}
           onSelect={() => select(ROAD_NETWORK_ULPIN)}
           onHover={(h) => setHovered(h ? ROAD_NETWORK_ULPIN : null)}
@@ -235,9 +234,16 @@ function Scene({ colors }: { colors: SceneColors }) {
 }
 
 export default function ViewerPanel() {
-  const { parcels, hoveredUlpin, focusSelected } = useDashboard()
+  const { parcels, hoveredUlpin, focusSelected, selectedParcel } = useDashboard()
   const [colors] = useState<SceneColors>(() => readSceneColors())
   const [legendOpen, setLegendOpen] = useState(true)
+  const [xray, setXray] = useState(false)
+
+  // picking a buried volume (basement / utility corridor) switches the ground see-through
+  const selectedStratum = selectedParcel?.stratum
+  useEffect(() => {
+    if (selectedStratum === 'B' || selectedStratum === 'U') setXray(true)
+  }, [selectedStratum, selectedParcel?.ulpin])
 
   const hovered = useMemo(
     () => parcels.find((p) => p.ulpin === hoveredUlpin) ?? null,
@@ -257,7 +263,7 @@ export default function ViewerPanel() {
         camera={{ position: [70, 70, 90], fov: 45, near: 0.1, far: 2000 }}
       >
         <Suspense fallback={null}>
-          <Scene colors={colors} />
+          <Scene colors={colors} xray={xray} />
         </Suspense>
       </Canvas>
 
@@ -269,6 +275,20 @@ export default function ViewerPanel() {
           <span className="font-medium">{hovered.display_name}</span>
         </div>
       )}
+
+      {/* subsurface x-ray */}
+      <button
+        type="button"
+        onClick={() => setXray((v) => !v)}
+        aria-pressed={xray}
+        className={`btn-ghost absolute bottom-4 right-[7.5rem] shadow-panel sm:right-36 ${
+          xray ? 'border-accent text-accent' : ''
+        }`}
+        title="Make the ground see-through to show underground volumes (basements, utilities, tunnels)"
+      >
+        <IconLayers />
+        <span className="hidden sm:inline">Subsurface x-ray</span>
+      </button>
 
       {/* focus button */}
       <button

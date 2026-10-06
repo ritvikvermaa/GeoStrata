@@ -5,25 +5,27 @@ import SearchBar from './SearchBar'
 const nav = [
   { to: '/dashboard', label: 'Viewer' },
   { to: '/pipeline', label: 'Pipeline' },
-  { to: '/search', label: 'Search' },
-  { to: '/settings', label: 'Settings' },
+  { to: '/search', label: 'Browse' },
+  { to: '/settings', label: 'About' },
 ]
 
 export default function Header({ showSearch = true }: { showSearch?: boolean }) {
   return (
-    <header className="z-30 flex h-14 shrink-0 items-center gap-3 border-b border-border bg-surface px-3 sm:px-4">
-      <Link to="/dashboard" className="shrink-0">
+    <header className="z-30 flex h-14 shrink-0 items-stretch gap-4 border-b border-border bg-surface px-3 sm:px-5">
+      <Link to="/" className="flex shrink-0 items-center" aria-label="GeoStrata home">
         <Logo />
       </Link>
 
-      <nav className="ml-2 hidden items-center gap-1 md:flex">
+      <nav className="hidden items-stretch gap-5 md:flex" aria-label="Main">
         {nav.map((n) => (
           <NavLink
             key={n.to}
             to={n.to}
             className={({ isActive }) =>
-              `rounded-sm px-2.5 py-1.5 text-sm font-medium transition-colors ${
-                isActive ? 'bg-surface-2 text-fg' : 'text-muted hover:text-fg'
+              `flex items-center border-b-2 text-sm font-medium transition-colors ${
+                isActive
+                  ? 'border-accent text-fg'
+                  : 'border-transparent text-muted hover:text-fg'
               }`
             }
           >
@@ -33,7 +35,7 @@ export default function Header({ showSearch = true }: { showSearch?: boolean }) 
       </nav>
 
       {showSearch && (
-        <div className="mx-auto w-full max-w-xl">
+        <div className="ml-auto flex w-full max-w-md items-center">
           <SearchBar />
         </div>
       )}
