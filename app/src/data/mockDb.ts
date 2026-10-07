@@ -47,17 +47,6 @@ export interface MockParcel {
   centroid: { lat: number; lon: number }
   tileset_id: string
   footprint: Footprint
-  /** category drives the colour ramp in the viewer + legend */
-  category:
-    | 'residential'
-    | 'commercial'
-    | 'mixed'
-    | 'civic'
-    | 'green'
-    | 'infra'
-    | 'vacant'
-    | 'subsurface'
-    | 'airspace'
   building?: BuildingInfo
   /** which vertical slice this 3D ULPIN identifies (G unless stated in the raw entry) */
   stratum: Stratum
@@ -69,25 +58,14 @@ export interface MockParcel {
 type BaseParcel = Omit<MockParcel, 'stratum' | 'vertical_extent'> &
   Partial<Pick<MockParcel, 'stratum' | 'vertical_extent'>>
 
+/** Land class of a parcel — drives the filters, the legend and the colours in 2D and 3D. */
 export const LOCATOR_LABELS: Record<LocatorCode, string> = {
-  A: 'Administrative parcel',
-  U: 'Utility / infrastructure',
-  S: 'Public space / green',
-  P: 'Private plot',
-  T: 'Transport corridor',
-  R: 'Restricted / reserved',
-}
-
-export const CATEGORY_LABELS: Record<MockParcel['category'], string> = {
-  residential: 'Residential',
-  commercial: 'Commercial',
-  mixed: 'Mixed-use',
-  civic: 'Civic / institutional',
-  green: 'Green / open space',
-  infra: 'Infrastructure',
-  vacant: 'Vacant land',
-  subsurface: 'Subsurface volume',
-  airspace: 'Air-rights volume',
+  A: 'Administrative',
+  U: 'Utility',
+  S: 'Shared Public Space',
+  P: 'Private Plot',
+  T: 'Transport',
+  R: 'Residential',
 }
 
 export const owners: Record<string, Owner> = {
@@ -161,7 +139,7 @@ const baseParcels: BaseParcel[] = [
   {
     ulpin: U(1),
     parent_ulpin: U(100),
-    locator_code: 'A',
+    locator_code: 'R',
     level: 3,
     owner: owners['own-501'],
     rights: ['ownership', 'lease', 'mortgage'],
@@ -172,13 +150,12 @@ const baseParcels: BaseParcel[] = [
     centroid: { lat: 28.6139, lon: 77.209 },
     tileset_id: 'tileset-001',
     footprint: { x: -32, z: -32, width: 20, depth: 22 },
-    category: 'residential',
     building: { building_id: 'bld-001', floors: 12, floorHeight: 3.2, baseFloor: 1 },
   },
   {
     ulpin: U(2),
     parent_ulpin: U(100),
-    locator_code: 'A',
+    locator_code: 'R',
     level: 3,
     owner: owners['own-501'],
     rights: ['ownership', 'lease'],
@@ -189,7 +166,6 @@ const baseParcels: BaseParcel[] = [
     centroid: { lat: 28.6141, lon: 77.2085 },
     tileset_id: 'tileset-001',
     footprint: { x: -32, z: 0, width: 18, depth: 20 },
-    category: 'residential',
     building: { building_id: 'bld-002', floors: 8, floorHeight: 3.2, baseFloor: 1 },
   },
   {
@@ -206,12 +182,11 @@ const baseParcels: BaseParcel[] = [
     centroid: { lat: 28.6135, lon: 77.2102 },
     tileset_id: 'tileset-001',
     footprint: { x: 0, z: 0, width: 20, depth: 20 },
-    category: 'green',
   },
   {
     ulpin: U(4),
     parent_ulpin: null,
-    locator_code: 'R',
+    locator_code: 'A',
     level: 3,
     owner: owners['own-505'],
     rights: ['ownership', 'custodianship'],
@@ -222,7 +197,6 @@ const baseParcels: BaseParcel[] = [
     centroid: { lat: 28.6152, lon: 77.2075 },
     tileset_id: 'tileset-001',
     footprint: { x: 0, z: -33, width: 16, depth: 14 },
-    category: 'civic',
     building: { building_id: 'bld-004', floors: 3, floorHeight: 3.8, baseFloor: 1 },
   },
   {
@@ -239,13 +213,12 @@ const baseParcels: BaseParcel[] = [
     centroid: { lat: 28.6156, lon: 77.2069 },
     tileset_id: 'tileset-001',
     footprint: { x: 32, z: -32, width: 20, depth: 18 },
-    category: 'commercial',
     building: { building_id: 'bld-005', floors: 6, floorHeight: 4.0, baseFloor: 1 },
   },
   {
     ulpin: METRO_ULPIN,
     parent_ulpin: null,
-    locator_code: 'U',
+    locator_code: 'T',
     level: 2,
     owner: owners['own-506'],
     rights: ['operational-easement'],
@@ -256,7 +229,6 @@ const baseParcels: BaseParcel[] = [
     centroid: { lat: 28.615, lon: 77.208 },
     tileset_id: 'tileset-001',
     footprint: { x: 0, z: 43, width: 92, depth: 4 },
-    category: 'infra',
     // one corridor parcel spanning both the buried tunnel and the elevated viaduct
     stratum: 'T',
     vertical_extent: { z_min: -8, z_max: 10, reference: 'surface' },
@@ -275,7 +247,6 @@ const baseParcels: BaseParcel[] = [
     centroid: { lat: 28.6128, lon: 77.2119 },
     tileset_id: 'tileset-001',
     footprint: { x: 32, z: 0, width: 18, depth: 16 },
-    category: 'vacant',
   },
   {
     ulpin: U(8),
@@ -291,7 +262,6 @@ const baseParcels: BaseParcel[] = [
     centroid: { lat: 28.6122, lon: 77.2125 },
     tileset_id: 'tileset-001',
     footprint: { x: -33, z: 31, width: 22, depth: 18 },
-    category: 'mixed',
     building: { building_id: 'bld-008', floors: 5, floorHeight: 4.2, baseFloor: 1 },
   },
   {
@@ -308,13 +278,12 @@ const baseParcels: BaseParcel[] = [
     centroid: { lat: 28.6118, lon: 77.2098 },
     tileset_id: 'tileset-001',
     footprint: { x: 0, z: 32, width: 22, depth: 14 },
-    category: 'civic',
     building: { building_id: 'bld-009', floors: 4, floorHeight: 4.2, baseFloor: 1 },
   },
   {
     ulpin: U(10),
     parent_ulpin: null,
-    locator_code: 'P',
+    locator_code: 'R',
     level: 3,
     owner: owners['own-508'],
     rights: ['ownership', 'lease'],
@@ -325,7 +294,6 @@ const baseParcels: BaseParcel[] = [
     centroid: { lat: 28.6116, lon: 77.2131 },
     tileset_id: 'tileset-001',
     footprint: { x: 32, z: 32, width: 20, depth: 14 },
-    category: 'residential',
     building: { building_id: 'bld-010', floors: 10, floorHeight: 3.1, baseFloor: 1 },
   },
   {
@@ -342,7 +310,6 @@ const baseParcels: BaseParcel[] = [
     centroid: { lat: 28.6135, lon: 77.2095 },
     tileset_id: 'tileset-001',
     footprint: { x: 0, z: 0, width: 0, depth: 0 },
-    category: 'infra',
     stratum: 'T',
     vertical_extent: { z_min: 0, z_max: 6.2, reference: 'surface' }, // street level → flyover decks
   },
@@ -352,7 +319,7 @@ const baseParcels: BaseParcel[] = [
   {
     ulpin: BASEMENT_ULPIN,
     parent_ulpin: U(1),
-    locator_code: 'P',
+    locator_code: 'R',
     level: 4,
     owner: owners['own-501'],
     rights: ['ownership', 'parking-allocation', 'strata-subdivision'],
@@ -363,7 +330,6 @@ const baseParcels: BaseParcel[] = [
     centroid: { lat: 28.6139, lon: 77.209 },
     tileset_id: 'tileset-001',
     footprint: { x: -32, z: -32, width: 24, depth: 26 },
-    category: 'subsurface',
     stratum: 'B',
     vertical_extent: { z_min: -7, z_max: 0, reference: 'surface' },
   },
@@ -381,7 +347,6 @@ const baseParcels: BaseParcel[] = [
     centroid: { lat: 28.6141, lon: 77.2094 },
     tileset_id: 'tileset-001',
     footprint: { x: 0, z: -16, width: 98, depth: 3 },
-    category: 'subsurface',
     stratum: 'U',
     vertical_extent: { z_min: -3.4, z_max: -1.2, reference: 'surface' },
   },
@@ -399,7 +364,6 @@ const baseParcels: BaseParcel[] = [
     centroid: { lat: 28.6152, lon: 77.2075 },
     tileset_id: 'tileset-001',
     footprint: { x: 0, z: -33, width: 16, depth: 14 },
-    category: 'airspace',
     stratum: 'A',
     vertical_extent: { z_min: 12, z_max: 36, reference: 'surface' },
   },

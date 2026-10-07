@@ -6,7 +6,6 @@ const nav = [
   { to: '/dashboard', label: 'Viewer' },
   { to: '/pipeline', label: 'Pipeline' },
   { to: '/search', label: 'Browse' },
-  { to: '/settings', label: 'About' },
 ]
 
 export default function Header({ showSearch = true }: { showSearch?: boolean }) {

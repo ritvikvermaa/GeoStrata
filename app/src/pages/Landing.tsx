@@ -1,8 +1,14 @@
-import { useEffect, useRef, useState, type MouseEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { motion } from 'motion/react'
 import { EarthCanvas, Starfield, WARP_MS, type PlanetLayout } from '@/components/landing/Earth'
+import Assembly from '@/components/landing/Assembly'
 import PillNav from '@/components/ui/PillNav'
+
+/** Long-tail ease used by every entrance on the page, so they settle as one motion. */
+const SETTLE = [0.16, 1, 0.3, 1] as const
+/** Start the reveal anyway if the font or textures are slow to arrive. */
+const READY_TIMEOUT_MS = 1500
 
 function useViewport() {
   const read = () => ({ w: window.innerWidth, h: window.innerHeight })
@@ -38,12 +44,34 @@ export default function Landing() {
   const fontSize = Math.min(w * 0.18, h * 0.3)
   const wordmarkBottom = horizon + fontSize * 0.02
 
-  // Clicking through plays a warp into the planet before handing over to the dashboard.
+  // Hold every entrance until the wordmark font and the planet have both drawn, then
+  // play them as one choreographed sequence; otherwise the font swap and the textures
+  // popping in mid-fade make the page stutter as it loads.
+  const [earthReady, setEarthReady] = useState(false)
+  const [fontReady, setFontReady] = useState(false)
+  const [timedOut, setTimedOut] = useState(false)
+  const ready = (earthReady && fontReady) || timedOut
+  useEffect(() => {
+    let alive = true
+    const fonts = document.fonts
+    if (fonts) fonts.load('1em Anton').finally(() => alive && setFontReady(true))
+    else setFontReady(true)
+    const t = window.setTimeout(() => alive && setTimedOut(true), READY_TIMEOUT_MS)
+    return () => {
+      alive = false
+      window.clearTimeout(t)
+    }
+  }, [])
+  const onEarthReady = useCallback(() => setEarthReady(true), [])
+
+  // Clicking through plays a warp into the planet, then the particle assembly, then the dashboard.
   const navigate = useNavigate()
   const [warpStart, setWarpStart] = useState<number | null>(null)
+  const [assembling, setAssembling] = useState(false)
   const leaving = warpStart !== null
   const timer = useRef<number | undefined>(undefined)
   useEffect(() => () => window.clearTimeout(timer.current), [])
+  const toDashboard = useCallback(() => navigate('/dashboard'), [navigate])
 
   const warpTo = (e: MouseEvent) => {
     const link = (e.target as HTMLElement).closest('a')
@@ -56,7 +84,7 @@ export default function Landing() {
       return
     }
     setWarpStart(performance.now())
-    timer.current = window.setTimeout(() => navigate('/dashboard'), WARP_MS + 80)
+    timer.current = window.setTimeout(() => setAssembling(true), WARP_MS + 80)
   }
 
   useEffect(() => {
@@ -69,12 +97,16 @@ export default function Landing() {
 
   return (
     <div className="fixed inset-0 overflow-hidden bg-black text-white">
-      {/* Stars rush outward during the warp */}
+      {/* Stars fade up first, then rush outward during the warp */}
       <motion.div
         aria-hidden
         className="absolute inset-0"
+        initial={{ opacity: 0 }}
         animate={leaving ? { scale: 2.2, opacity: 0 } : { scale: 1, opacity: 1 }}
-        transition={{ duration: WARP_MS / 1000, ease: [0.55, 0, 0.9, 0.4] }}
+        transition={
+          leaving ? { duration: WARP_MS / 1000, ease: [0.55, 0, 0.9, 0.4] } : { duration: 0.8, ease: 'easeOut' }
+        }
+        style={{ willChange: 'transform, opacity' }}
       >
         <Starfield />
       </motion.div>
@@ -85,10 +117,11 @@ export default function Landing() {
         style={{ bottom: wordmarkBottom }}
       >
         <motion.div
-          initial={{ opacity: 0, y: 12 }}
-          animate={leaving ? { opacity: 0, y: -16, filter: 'blur(8px)' } : { opacity: 1, y: 0, filter: 'blur(0px)' }}
-          transition={leaving ? { duration: 0.35, ease: 'easeIn' } : { duration: 0.9, delay: 0.8 }}
-          className="relative z-20"
+          initial={{ opacity: 0, y: 14 }}
+          animate={leaving ? { opacity: 0, y: -16 } : ready ? { opacity: 1, y: 0 } : { opacity: 0, y: 14 }}
+          transition={leaving ? { duration: 0.35, ease: 'easeIn' } : { duration: 0.7, delay: 0.55, ease: SETTLE }}
+          className={`relative z-20 ${ready && !leaving ? '' : 'pointer-events-none'}`}
+          style={{ willChange: 'transform, opacity' }}
           onClickCapture={warpTo}
         >
           <PillNav
@@ -106,16 +139,21 @@ export default function Landing() {
           />
         </motion.div>
 
+        {/* Rises from behind the planet's limb (the earth is drawn in front of it) */}
         <motion.h1
-          initial={{ opacity: 0, y: 30 }}
+          initial={{ opacity: 0, y: fontSize * 0.5 }}
           animate={
             leaving
-              ? { opacity: 0, y: -60, scale: 1.08, filter: 'blur(14px)' }
-              : { opacity: 1, y: 0, scale: 1, filter: 'blur(0px)' }
+              ? { opacity: 0, y: -60, scale: 1.06 }
+              : ready
+                ? { opacity: 1, y: 0, scale: 1 }
+                : { opacity: 0, y: fontSize * 0.5, scale: 1 }
           }
-          transition={leaving ? { duration: 0.6, ease: [0.4, 0, 1, 1] } : { duration: 1.6, ease: [0.16, 1, 0.3, 1] }}
+          transition={
+            leaving ? { duration: 0.6, ease: [0.4, 0, 1, 1] } : { duration: 1.1, delay: 0.15, ease: SETTLE }
+          }
+          style={{ fontSize, willChange: 'transform, opacity' }}
           className="mt-7 select-none whitespace-nowrap font-['Anton'] font-normal uppercase leading-[0.85] tracking-[0.005em]"
-          style={{ fontSize }}
         >
           <span
             className="inline-block"
@@ -138,25 +176,30 @@ export default function Landing() {
         </motion.h1>
       </div>
 
-      {/* The earth, in front of the wordmark */}
-      <motion.div
-        aria-hidden
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ duration: 2.2 }}
-        className="pointer-events-none absolute inset-0 z-10"
-      >
-        <EarthCanvas layout={layout} warpStart={warpStart} />
-      </motion.div>
+      {/* The earth, in front of the wordmark; it rises into place once it has drawn */}
+      {!assembling && (
+        <motion.div
+          aria-hidden
+          initial={{ opacity: 0, y: 70 }}
+          animate={ready ? { opacity: 1, y: 0 } : { opacity: 0, y: 70 }}
+          transition={{ duration: 1.2, ease: SETTLE }}
+          className="pointer-events-none absolute inset-0 z-10"
+          style={{ willChange: 'transform, opacity' }}
+        >
+          <EarthCanvas layout={layout} warpStart={warpStart} onReady={onEarthReady} />
+        </motion.div>
+      )}
 
-      {/* Final fade into the dashboard's paper background as the dive completes */}
+      {/* As the dive completes, fall into the dark field the particle assembly plays on */}
       <motion.div
         aria-hidden
-        className="pointer-events-none absolute inset-0 z-40 bg-bg"
+        className="pointer-events-none absolute inset-0 z-40 bg-[#04070a]"
         initial={{ opacity: 0 }}
         animate={{ opacity: leaving ? 1 : 0 }}
         transition={leaving ? { duration: 0.55, delay: WARP_MS / 1000 - 0.55, ease: 'easeIn' } : { duration: 0 }}
       />
+
+      {assembling && <Assembly onDone={toDashboard} />}
 
     </div>
   )

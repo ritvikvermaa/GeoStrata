@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Anton&display=swap');
+/* Fonts are linked from index.html so they load in parallel with the bundle. */
 
 @tailwind base;
 @tailwind components;
@@ -117,5 +117,34 @@ input[type="radio"] {
   }
   .kbd {
     @apply rounded-sm border border-border bg-surface-2 px-1.5 py-0.5 font-mono text-[11px] text-muted;
+  }
+}
+
+/* ------------------------------------------------------------------ *
+ * 2D colony map: hover cards and smooth highlight on the footprints.
+ * ------------------------------------------------------------------ */
+.gs-colony-map .leaflet-tooltip.gs-map-tip {
+  border: 1px solid rgb(var(--c-border));
+  border-radius: 4px;
+  background: rgb(var(--c-surface));
+  color: rgb(var(--c-fg));
+  box-shadow: 0 6px 16px -10px rgb(24 38 47 / 0.35);
+  padding: 6px 8px;
+  white-space: nowrap;
+}
+.gs-colony-map .leaflet-tooltip-top.gs-map-tip::before {
+  border-top-color: rgb(var(--c-surface));
+}
+.gs-colony-map path.leaflet-interactive {
+  transition: fill-opacity 160ms ease, stroke-width 160ms ease;
+}
+
+/* progress line under the active stage of the landing hand-off */
+@keyframes gs-fill {
+  from {
+    width: 0%;
+  }
+  to {
+    width: 100%;
   }
 }

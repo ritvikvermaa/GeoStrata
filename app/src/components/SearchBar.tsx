@@ -1,48 +1,21 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { searchParcels } from '../api/client'
-import type { ParcelSummary } from '../types'
-import { useDebounced } from '../lib/hooks'
-import { LOCATOR_LABELS } from '../data/mockDb'
+import { searchBuildings, type ColonyBuilding } from '../data/colony'
+import { LAND_CLASS_COLOR, LAND_CLASS_LABEL } from '../lib/landClass'
 import { IconSearch } from '../lib/icons'
 
-interface Props {
-  /** override selection behaviour (default: go to /dashboard?ulpin=) */
-  onSelect?: (result: ParcelSummary) => void
-  placeholder?: string
-  autoFocus?: boolean
-}
+const MAX_RESULTS = 12
 
-export default function SearchBar({ onSelect, placeholder, autoFocus }: Props) {
+/** Search the colony's buildings by name, ULPIN, land class or use; picking one opens it in 3D. */
+export default function SearchBar({ placeholder, autoFocus }: { placeholder?: string; autoFocus?: boolean }) {
   const navigate = useNavigate()
   const [query, setQuery] = useState('')
-  const [results, setResults] = useState<ParcelSummary[]>([])
   const [open, setOpen] = useState(false)
-  const [loading, setLoading] = useState(false)
-  const [active, setActive] = useState(-1)
-  const debounced = useDebounced(query, 300)
+  const [active, setActive] = useState(0)
   const rootRef = useRef<HTMLDivElement>(null)
   const listId = useId()
 
-  useEffect(() => {
-    let alive = true
-    const q = debounced.trim()
-    if (!q) {
-      setResults([])
-      setLoading(false)
-      return
-    }
-    setLoading(true)
-    searchParcels(q).then((r) => {
-      if (!alive) return
-      setResults(r)
-      setLoading(false)
-      setActive(r.length ? 0 : -1)
-    })
-    return () => {
-      alive = false
-    }
-  }, [debounced])
+  const results = useMemo(() => searchBuildings(query, LAND_CLASS_LABEL).slice(0, MAX_RESULTS), [query])
 
   useEffect(() => {
     const onDoc = (e: MouseEvent) => {
@@ -52,12 +25,10 @@ export default function SearchBar({ onSelect, placeholder, autoFocus }: Props) {
     return () => document.removeEventListener('mousedown', onDoc)
   }, [])
 
-  const choose = (r: ParcelSummary) => {
+  const choose = (b: ColonyBuilding) => {
     setOpen(false)
     setQuery('')
-    setResults([])
-    if (onSelect) onSelect(r)
-    else navigate(`/dashboard?ulpin=${encodeURIComponent(r.ulpin)}`)
+    navigate(`/dashboard?b=${encodeURIComponent(b.ulpin)}`)
   }
 
   const onKeyDown = (e: React.KeyboardEvent) => {
@@ -68,7 +39,7 @@ export default function SearchBar({ onSelect, placeholder, autoFocus }: Props) {
     } else if (e.key === 'ArrowUp') {
       e.preventDefault()
       setActive((i) => Math.max(i - 1, 0))
-    } else if (e.key === 'Enter' && active >= 0 && results[active]) {
+    } else if (e.key === 'Enter' && results[active]) {
       e.preventDefault()
       choose(results[active])
     } else if (e.key === 'Escape') {
@@ -90,10 +61,11 @@ export default function SearchBar({ onSelect, placeholder, autoFocus }: Props) {
           aria-autocomplete="list"
           autoFocus={autoFocus}
           className="field pl-10"
-          placeholder={placeholder ?? 'Search ULPIN, address or owner…'}
+          placeholder={placeholder ?? 'Search building, ULPIN or land class…'}
           value={query}
           onChange={(e) => {
             setQuery(e.target.value)
+            setActive(0)
             setOpen(true)
           }}
           onFocus={() => setOpen(true)}
@@ -101,34 +73,29 @@ export default function SearchBar({ onSelect, placeholder, autoFocus }: Props) {
         />
       </div>
 
-      {open && (query.trim() || loading) && (
-        <ul
-          id={listId}
-          role="listbox"
-          className="panel absolute z-30 mt-1.5 max-h-80 w-full overflow-auto p-1"
-        >
-          {loading && <li className="px-3 py-2 text-sm text-muted">Searching…</li>}
-          {!loading && results.length === 0 && (
-            <li className="px-3 py-2 text-sm text-muted">
-              No parcels match “{query.trim()}”.
-            </li>
+      {open && query.trim() && (
+        <ul id={listId} role="listbox" className="panel absolute z-[1100] mt-1.5 max-h-80 w-full overflow-auto p-1">
+          {results.length === 0 && (
+            <li className="px-3 py-2 text-sm text-muted">No buildings match “{query.trim()}”.</li>
           )}
-          {results.map((r, i) => (
-            <li key={r.ulpin} role="option" aria-selected={i === active}>
+          {results.map((b, i) => (
+            <li key={b.ulpin} role="option" aria-selected={i === active}>
               <button
                 type="button"
                 onMouseEnter={() => setActive(i)}
-                onClick={() => choose(r)}
+                onClick={() => choose(b)}
                 className={`flex w-full flex-col items-start gap-0.5 rounded-sm px-3 py-2 text-left transition-colors ${
                   i === active ? 'bg-surface-2' : ''
                 }`}
               >
-                <span className="text-sm font-medium">{r.display_name}</span>
+                <span className="text-sm font-medium">{b.name}</span>
                 <span className="flex items-center gap-2 text-xs text-muted">
-                  <span className="font-mono">{r.ulpin}</span>
-                  <span className="chip py-0 text-[10px]">{LOCATOR_LABELS[r.locator_code]}</span>
+                  <span className="font-mono">{b.ulpin}</span>
+                  <span className="inline-flex items-center gap-1">
+                    <span className="h-2 w-2 rounded-sm" style={{ background: LAND_CLASS_COLOR[b.cls] }} />
+                    {LAND_CLASS_LABEL[b.cls]}
+                  </span>
                 </span>
-                <span className="text-xs text-muted">{r.owner_name}</span>
               </button>
             </li>
           ))}

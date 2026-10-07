@@ -123,14 +123,22 @@ const haloFragment = /* glsl */ `
   }
 `
 
-function Planet({ layout, warpStart }: { layout: PlanetLayout; warpStart: number | null }) {
+const TEXTURES = ['/textures/day.jpg', '/textures/specular.jpg', '/textures/normal.jpg']
+// Start decoding as soon as this module loads, not when the canvas first mounts.
+useLoader.preload(THREE.TextureLoader, TEXTURES)
+
+function Planet({
+  layout,
+  warpStart,
+  onReady,
+}: {
+  layout: PlanetLayout
+  warpStart: number | null
+  onReady?: () => void
+}) {
   const root = useRef<THREE.Group>(null)
   const spin = useRef<THREE.Group>(null)
-  const [day, spec, normal] = useLoader(THREE.TextureLoader, [
-    '/textures/day.jpg',
-    '/textures/specular.jpg',
-    '/textures/normal.jpg',
-  ])
+  const [day, spec, normal] = useLoader(THREE.TextureLoader, TEXTURES)
 
   const surface = useMemo(() => {
     day.colorSpace = THREE.SRGBColorSpace
@@ -172,7 +180,15 @@ function Planet({ layout, warpStart }: { layout: PlanetLayout; warpStart: number
   )
   const size = useThree((st) => st.size)
 
+  // Report ready only after a couple of real frames, once the textures are on the GPU and
+  // the shaders are compiled, so the reveal never starts on a hitching or empty canvas.
+  const frames = useRef(0)
+  const readyRef = useRef(onReady)
+  readyRef.current = onReady
+
   useFrame((_, dt) => {
+    if (frames.current < 2 && ++frames.current === 2) readyRef.current?.()
+
     const p = warpStart === null ? 0 : clamp01((performance.now() - warpStart) / WARP_MS)
 
     // Rise: the planet lifts to the centre of the screen while pulling back a little,
@@ -206,19 +222,28 @@ function Planet({ layout, warpStart }: { layout: PlanetLayout; warpStart: number
       <group rotation={[-0.42, 0, 0.3]}>
         <group ref={spin} rotation={[0, 2.8, 0]}>
           <mesh material={surface}>
-            <sphereGeometry args={[1, 256, 256]} />
+            <sphereGeometry args={[1, 160, 160]} />
           </mesh>
         </group>
       </group>
       <mesh material={halo} scale={ATMOSPHERE_SCALE}>
-        <sphereGeometry args={[1, 128, 128]} />
+        <sphereGeometry args={[1, 96, 96]} />
       </mesh>
     </group>
   )
 }
 
 /** The planet. Renders transparent so whatever sits behind the canvas shows around it. */
-export function EarthCanvas({ layout, warpStart = null }: { layout: PlanetLayout; warpStart?: number | null }) {
+export function EarthCanvas({
+  layout,
+  warpStart = null,
+  onReady,
+}: {
+  layout: PlanetLayout
+  warpStart?: number | null
+  /** fired once the planet has drawn its first frames */
+  onReady?: () => void
+}) {
   return (
     <Canvas
       orthographic
@@ -229,7 +254,7 @@ export function EarthCanvas({ layout, warpStart = null }: { layout: PlanetLayout
       style={{ background: 'transparent' }}
     >
       <Suspense fallback={null}>
-        <Planet layout={layout} warpStart={warpStart} />
+        <Planet layout={layout} warpStart={warpStart} onReady={onReady} />
       </Suspense>
     </Canvas>
   )
