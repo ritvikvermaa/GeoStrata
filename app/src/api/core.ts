@@ -1,7 +1,7 @@
 /**
- * Framework-free API core. One function per endpoint in documents/API_ROUTES.md.
+ * Framework-free API core. One function per REST endpoint.
  * Used by the in-browser mock client (src/api/client.ts) so mock responses match
- * the documented contract a real backend will serve.
+ * the contract a real backend will serve.
  */
 
 import { buildingUnits, columnOf, health as healthMeta, parcels } from '../data/mockDb.js'
@@ -73,7 +73,7 @@ export function searchParcels(query: string): ParcelSummary[] {
     .map(summary)
 }
 
-/** full catalogue for the browse view (not part of the documented contract) */
+/** full catalogue for the browse view (not part of the API contract) */
 export const listParcels = (): ParcelSummary[] => parcels.map(summary)
 
 export function getParcel(ulpin: string): Parcel {

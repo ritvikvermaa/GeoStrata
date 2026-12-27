@@ -3,7 +3,7 @@
  *
  * Volumes are axis-aligned boxes: plan footprint (x/z, metres) × vertical extent (y,
  * metres vs. ground). Rotated footprints are not modelled yet; every current parcel has
- * rotation 0. Rules mirror documents/ULPIN_SPEC.md ("Invariants").
+ * rotation 0. These rules are the invariants a column must satisfy before issuance.
  */
 
 import { columnOf, parcels, type MockParcel } from '../data/mockDb.js'

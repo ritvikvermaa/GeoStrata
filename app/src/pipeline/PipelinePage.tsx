@@ -60,7 +60,6 @@ function Rail() {
                     <Icon className="h-3.5 w-3.5 shrink-0 text-muted" />
                     <span className="truncate">{s.label}</span>
                   </span>
-                  <span className="block font-mono text-[10px] text-muted">{s.time}</span>
                 </span>
               </button>
               {i < STAGES.length - 1 && (
@@ -100,7 +99,7 @@ function Narration() {
         </div>
         <h1 className="mt-2 text-xl font-bold tracking-tight">{s.label}</h1>
         <blockquote className="mt-3 border-l-2 border-accent/40 pl-3 text-sm leading-relaxed text-fg/90">
-          {s.voiceover}
+          {s.summary}
         </blockquote>
         <p className="mt-3 text-xs leading-relaxed text-muted">
           {HINTS[s.id]}

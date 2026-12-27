@@ -3,7 +3,7 @@
  *
  * `parcels` carries both the API-contract fields AND presentation-only
  * geometry (footprint, height, floors) that the 3D viewer needs. The API
- * client (src/api/client.ts) strips it back to the documented contract so
+ * client (src/api/client.ts) strips it back to the API contract so
  * swapping in a real backend requires no viewer changes.
  */
 

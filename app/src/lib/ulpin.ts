@@ -1,6 +1,5 @@
 /**
  * 3D ULPIN — the standardised identifier for a volumetric parcel.
- * Full specification: documents/ULPIN_SPEC.md
  *
  *   UL3D - DEL - 000 - 001 - G00 - K
  *   │      │     │     │     │     └ check letter (weighted mod-26 over the payload)

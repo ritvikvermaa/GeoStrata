@@ -1,5 +1,5 @@
 /**
- * API client. Every function matches an endpoint in documents/API_ROUTES.md.
+ * API client. One function per REST endpoint.
  *
  * - No `VITE_API_BASE` → mock mode: calls the shared core in-process (with simulated latency).
  * - `VITE_API_BASE` set → live mode: `fetch` against the backend at that base URL.
@@ -56,7 +56,7 @@ export const searchParcels = (query: string): Promise<ParcelSummary[]> =>
       ? live(`/parcels/search?query=${q(query)}`)
       : Promise.resolve([])
 
-/** Convenience: full catalogue for the browse view (not in the documented contract). */
+/** Convenience: full catalogue for the browse view (not part of the API contract). */
 export const listParcels = (): Promise<ParcelSummary[]> =>
   USING_MOCK ? mock(core.listParcels, 200) : live('/parcels')
 

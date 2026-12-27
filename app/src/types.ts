@@ -1,5 +1,5 @@
 /**
- * API contract types — mirror documents/API_ROUTES.md exactly.
+ * API contract types.
  * The mock client in src/api/client.ts returns these shapes so a real
  * backend can be dropped in by only changing VITE_API_BASE.
  */

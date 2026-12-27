@@ -2,7 +2,7 @@
  * Mock world for the pipeline walkthrough (`/pipeline`).
  *
  * This is a self-contained narrative dataset — it does NOT go through the API
- * client. It exists purely to drive the SCENE 4 demo: ingestion sources, AI
+ * client. It exists purely to drive the walkthrough: ingestion sources, AI
  * footprint proposals, the deterministic reconstruction of one focus building,
  * two discrepancy cases, and the ULPIN that gets minted at the end.
  */
@@ -16,12 +16,10 @@ export interface StageMeta {
   id: StageId
   n: number
   label: string
-  /** timecode from the scene script */
-  time: string
   /** how much of this stage is a real interaction vs. a conceptual illustration */
   fidelity: 'live' | 'live + concept' | 'concept'
-  /** the scene-script voiceover, verbatim */
-  voiceover: string
+  /** what happens in this stage, shown beside it */
+  summary: string
 }
 
 export const STAGES: StageMeta[] = [
@@ -29,45 +27,40 @@ export const STAGES: StageMeta[] = [
     id: 'ingest',
     n: 1,
     label: 'Ingestion',
-    time: '1:15',
     fidelity: 'live + concept',
-    voiceover:
+    summary:
       'We start by feeding in real spatial data — LiDAR point clouds, drone imagery, GIS layers, floor plans, GNSS/CORS coordinates, elevation models — all fused into one coordinate system.',
   },
   {
     id: 'extract',
     n: 2,
     label: 'AI Extraction & Vertical Delineation',
-    time: '1:28',
     fidelity: 'live',
-    voiceover:
+    summary:
       "An AI model proposes building footprints and classifications — but it's advisory only. Every output carries a confidence score, and we explain exactly why that score is what it is — not just a number, a reason. The same models then segment each building floor by floor and propose the vertical strata — basements, utility corridors, airspace — that become separate 3D parcels.",
   },
   {
     id: 'geometry',
     n: 3,
     label: 'Deterministic Geometry Engine',
-    time: '1:42',
     fidelity: 'live',
-    voiceover:
+    summary:
       "The actual boundary math isn't done by AI. It's deterministic — reproducible, auditable geometry that reconstructs each floor as a precise, closed 3D solid.",
   },
   {
     id: 'review',
     n: 4,
     label: 'Topology Validation & Human Review',
-    time: '2:00',
     fidelity: 'live',
-    voiceover:
+    summary:
       "Here's the core of the system. When reconstructed geometry disagrees with an existing record, we don't silently overwrite it. We flag it, show exactly where and by how much, and route it to a human reviewer — and we distinguish a genuine ownership conflict from a legal restriction, like a utility line legally running under a foundation.",
   },
   {
     id: 'issue',
     n: 5,
     label: 'ULPIN Issuance & 3D Viewer',
-    time: '2:30',
     fidelity: 'live',
-    voiceover:
+    summary:
       'Once approved, the parcel gets its permanent 3D ULPIN and appears in our interactive 3D viewer — click any unit to inspect it, floor by floor.',
   },
 ]
@@ -538,7 +531,7 @@ export interface Discrepancy {
   evidence: { label: string; value: string }[]
   /** what the reviewer is being asked to do */
   ask: string
-  /** button label that resolves it the "right" way for the demo */
+  /** button label that resolves it the "right" way */
   resolveLabel: string
   resolvedNote: string
 }
